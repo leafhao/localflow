@@ -1,42 +1,45 @@
 # LocalFlow
 
-个人离线项目管理桌面 App。项目、任务、里程碑、依赖、验收与续接记录集中保存在本机，并提供 CLI / MCP 供 AI 助手访问。当前为 **0.1.1 本机试用版**，继续使用 Linear 管理正式项目，不做双向同步。
+个人离线项目管理桌面 App，当前版本 **0.2.0**。项目、任务、迭代、文档附件、工时和执行记录保存在本机，桌面 / CLI / MCP 使用同一个业务核心。无需在线账户，不修改 Linear。
 
-## 打开 App
+## 打开新版
 
-构建产物：`release/mac-arm64/LocalFlow.app`。在 Finder 双击即可使用；也可以把它复制到“应用程序”。打包版自带运行时，无需 Node、Docker 或账户。
+`release/mac-arm64/LocalFlow.app`，适用于本机 Apple Silicon macOS。先退出旧版本，再打开新版；其他位置的旧副本需要手动替换。首次工作区为空，已有 v1 数据升级前会自动保存 SQLite 快照。
 
-初次打开是空工作区，不预填示例任务。先创建项目，选定编号前缀，例如 `APP`；再创建任务。通过列表或看板查看进度，拖动卡片改变状态。任务详情可以编辑父任务、阻塞项、标签、截止日期、里程碑、验收清单与续接记录。“待验收”表示等待确认；切换“已完成”会检查验收项、子任务和依赖。
+这次增加：
 
-状态：待规划 → 待办 → 进行中 → 待验收 → 已完成；另有已取消。可跳转状态，但完成必须通过业务检查。取消的子任务或依赖视为已关闭，不等于成功交付。归档只隐藏任务，保留关系与历史，可切换“归档”筛选后取消归档。
+- 项目生命周期、负责人、健康度、日期与归档；里程碑编辑删除；任务复制、跨项目移动、回收站、恢复和撤销。
+- 自定义工作流、估算、负责人、相关 / 重复 / 跨项目阻塞关系；批量操作、筛选排序分组、保存视图、任务树、模板、命令面板和草稿恢复。
+- 迭代与未完成任务结转、项目组合、项目时间线、进展更新；Markdown 文档和本地图片 / 文件附件。
+- 实际工时与任务计时、真实数据统计、通知收件箱、到期提醒、本地规则。
+- 包含附件的完整备份、界面恢复、任务链接、对话绑定与 AI 续接指令；已配置 Codex 本地 MCP。
 
-项目删除入口：选择项目 → 项目设置 → 删除项目… → 输入项目名称 → 永久删除项目。将同时删除项目内全部任务（含归档）、里程碑、评论与任务活动；执行前自动保存整个工作区的 JSON 恢复快照。
+![项目时间线](docs/images/v2-planning.png)
 
-## 资料与维护
+## 文档
 
-下图来自自动化测试的临时工作区，实际首次打开为空工作区。
+- [技术调研](docs/01-research.md)
+- [初版计划与范围演进](docs/02-plan.md)
+- [架构与数据一致性](docs/03-architecture.md)
+- [当前实现与验证证据](docs/04-progress.md)
+- [使用、备份和 Codex 接入](docs/05-operations.md)
+- [0.2 离线范围与验收](docs/06-offline-expansion.md)
 
-![看板预览](docs/images/board.png)
+系统通知需要 macOS 授权；完全退出 App 后不执行提醒。外部 AI 服务是否联网由客户端决定。本地人员目录不提供多人身份权限；没有多端同步或 Git/PR 联动。时间线是日期计划视图，统计基于本机活动，不宣称完整复制 Linear。
 
-- [技术调研与选型](docs/01-research.md)
-- [需求与实施计划](docs/02-plan.md)
-- [架构、数据与接口设计](docs/03-architecture.md)
-- [当前进度与验证记录](docs/04-progress.md)
-- [使用、备份与 AI 接入](docs/05-operations.md)
+## 开发与验证
 
-## 开发
-
-需要 Node >=22.16（已在当前系统 Node 25.6.1 验证）；首版以 Apple Silicon macOS 为交付平台。
+Node >=22.16，已在 Node 25.6.1 和 Electron 45 的 Node 24.22 / SQLite 3.53.4 验证。
 
 ```sh
 npm ci
 npm run build
 npm test
 npm start
-node scripts/desktop-smoke.mjs
+npm run test:desktop
+npm run test:offline
+node scripts/project-delete-smoke.mjs
 npm run package
 ```
 
-`npm test` 的 MCP 测试依赖已构建的 `dist/desktop/mcp.cjs`，修改代码后请先 build。运行桌面测试会打开临时测试窗口并在结束后关闭，测试数据库位于系统临时目录，不使用正式数据。截图与报告保存在 `output/playwright/`。
-
-代码和文档在当前 Git 仓库管理；数据库、打包产物、依赖与测试截图不进入 Git。
+MCP 测试依赖已构建的 dist。桌面测试使用自动清理的临时目录；`LOCALFLOW_APP_EXECUTABLE` 可指定打包版可执行文件，所有测试不得使用正式工作区。截图与报告位于 output/playwright，交付证据保存在 docs/verification。默认打包不自动选择本机签名证书；交付 App 的实际签名情况见验证记录。

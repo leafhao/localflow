@@ -1,7 +1,7 @@
 {
   "name": "localflow",
   "productName": "LocalFlow",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "private": true,
   "description": "Offline personal project management with local AI integration",
   "main": "dist/desktop/main.cjs",
@@ -16,12 +16,16 @@
     "cli": "node dist/desktop/cli.cjs",
     "mcp": "node dist/desktop/mcp.cjs",
     "package": "npm run build && electron-builder --mac dir",
-    "test:desktop": "node scripts/desktop-smoke.mjs"
+    "test:desktop": "node scripts/desktop-smoke.mjs",
+    "test:offline": "node scripts/offline-smoke.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.1",
+    "fflate": "^0.8.3",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1",
     "zod": "^3.25.76"
   },
   "devDependencies": {
@@ -53,7 +57,15 @@
       "identity": null,
       "target": "dir",
       "icon": "assets/icon.icns"
-    }
+    },
+    "protocols": [
+      {
+        "name": "LocalFlow task",
+        "schemes": [
+          "localflow"
+        ]
+      }
+    ]
   },
   "author": "LocalFlow"
 }

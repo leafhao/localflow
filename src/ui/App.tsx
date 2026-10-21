@@ -1,18 +1,49 @@
+import { TimeTracker } from "./TimeTracker";
 import { useEffect, useMemo, useState } from "react";
 import {
-  statuses,
-  statusNames,
+  statuses as baseStatuses,
+  statusNames as baseStatusNames,
+  filterSchema,
+  matches,
+  category,
+  type Filters,
   type State,
   type Issue,
   type IssueInput,
   type Project,
   type Operation,
 } from "../core/model";
+import { Advanced, screens } from "./Advanced";
+import { TaskTable } from "./TaskTable";
+import {
+  Attachments,
+  RichEditor,
+  Markdown,
+  continuationPrompt,
+} from "./RichContent";
 declare global {
   interface Window {
     localflow: {
+      onNavigate: (callback: (id: string) => void) => () => void;
       call: (
-        operation: Operation | "backup" | "export" | "import",
+        operation:
+          | Operation
+          | "backup"
+          | "export"
+          | "import"
+          | "copy"
+          | "open_link"
+          | "attach"
+          | "attachment_image"
+          | "reveal_attachment"
+          | "export_bundle"
+          | "restore_bundle"
+          | "list_backups"
+          | "reveal_backup"
+          | "desktop_preferences"
+          | "test_notification"
+          | "reveal_app"
+          | "pending_navigation",
         input?: unknown,
       ) => Promise<any>;
     };
@@ -33,6 +64,14 @@ const newIssue = (project_id: string): IssueInput => ({
   checks: [],
   handoff: { current: "", decisions: "", questions: "", next: "" },
   archived: false,
+  estimate: 0,
+  assignee_id: null,
+  cycle_id: null,
+  start_date: "",
+  deleted_at: null,
+  related_ids: [],
+  duplicate_of: null,
+  rank: 0,
 });
 const dateLabel = (value: string) =>
   new Date(value).toLocaleString("zh-CN", {
@@ -42,7 +81,7 @@ const dateLabel = (value: string) =>
     minute: "2-digit",
   });
 const localDay = () => new Date().toLocaleDateString("en-CA");
-const isClosed = (i: Issue) => ["done", "cancelled"].includes(i.status);
+
 export function App() {
   const [state, setState] = useState<State | null>(null),
     [projectId, setProjectId] = useState("all"),
@@ -66,8 +105,16 @@ export function App() {
     prefix: string;
     description: string;
     color: string;
+    status?: Project["status"];
+    start_date?: string;
+    target_date?: string;
+    archived?: boolean;
+    lead_id?: string | null;
+    health?: Project["health"];
+    priority?: number;
   } | null>(null);
   const [milestoneForm, setMilestoneForm] = useState<{
+    id?: string;
     project_id: string;
     name: string;
     due_date: string;
@@ -82,6 +129,64 @@ export function App() {
     comments: number;
   } | null>(null);
   const [deleteName, setDeleteName] = useState("");
+  const [screen, setScreen] = useState("tasks"),
+    [filters, setFilters] = useState<Filters>(() => filterSchema.parse({})),
+    [sort, setSort] = useState("priority"),
+    [group, setGroup] = useState("status"),
+    [selected, setSelected] = useState<string[]>([]),
+    [showFilters, setShowFilters] = useState(false),
+    [savedViewName, setSavedViewName] = useState<string | null>(null),
+    [palette, setPalette] = useState(false),
+    [paletteQuery, setPaletteQuery] = useState(""),
+    [showArchivedProjects, setShowArchivedProjects] = useState(false),
+    [editComment, setEditComment] = useState<{
+      id: string;
+      body: string;
+      previous_body: string;
+    } | null>(null),
+    [sessionForm, setSessionForm] = useState<{
+      title: string;
+      url: string;
+    } | null>(null),
+    [confirmAction, setConfirmAction] = useState<{
+      title: string;
+      body: string;
+      action: () => Promise<void>;
+    } | null>(null);
+  const [recoverDraft, setRecoverDraft] = useState<any>(() => {
+    try {
+      return JSON.parse(localStorage.getItem("localflow-draft") || "null");
+    } catch {
+      return null;
+    }
+  });
+  useEffect(() => {
+    if (editor) {
+      try {
+        localStorage.setItem(
+          "localflow-draft",
+          JSON.stringify({ ...editor, labelText }),
+        );
+      } catch {
+        setError("草稿保存失败，请尽快保存任务");
+      }
+    }
+  }, [editor, labelText]);
+  const discardEditor = () => {
+    setEditor(null);
+    localStorage.removeItem("localflow-draft");
+    setRecoverDraft(null);
+  };
+  const statuses = state?.settings.workflow.map((w) => w.id) || [
+      ...baseStatuses,
+    ],
+    statusNames = state
+      ? Object.fromEntries(state.settings.workflow.map((w) => [w.id, w.name]))
+      : baseStatusNames;
+  const isClosed = (i: Issue) =>
+    ["done", "cancelled"].includes(
+      state ? category(state.settings, i.status) : i.status,
+    );
   const refresh = async () => {
     try {
       setState(await window.localflow.call("state"));
@@ -103,39 +208,81 @@ export function App() {
     const handler = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        document.getElementById("search")?.focus();
+        setPalette(true);
+        setPaletteQuery("");
       }
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
   }, []);
   const project = state?.projects.find((p) => p.id === projectId);
-  const tasks = useMemo(
-    () =>
-      state?.issues
-        .filter(
-          (t) =>
-            (projectId === "all" || t.project_id === projectId) &&
-            t.archived === archived &&
-            (status === "all" || t.status === status) &&
-            `${t.key} ${t.title} ${t.description} ${t.labels.join(" ")}`
-              .toLowerCase()
-              .includes(search.toLowerCase()),
-        )
-        .sort(
-          (a, b) =>
-            a.priority - b.priority || b.updated_at.localeCompare(a.updated_at),
-        ) || [],
-    [state, projectId, status, search, archived],
-  );
+  const tasks = useMemo(() => {
+    const result = (state?.issues || []).filter((t) =>
+      matches(
+        t,
+        { ...filters, project_id: projectId, status, query: search, archived },
+        localDay(),
+      ),
+    );
+    const compare = (a: Issue, b: Issue) =>
+      sort === "title"
+        ? a.title.localeCompare(b.title)
+        : sort === "due"
+          ? (a.due_date || "9999").localeCompare(b.due_date || "9999")
+          : sort === "updated"
+            ? b.updated_at.localeCompare(a.updated_at)
+            : sort === "rank"
+              ? a.rank - b.rank
+              : a.priority - b.priority ||
+                b.updated_at.localeCompare(a.updated_at);
+    return result.sort(compare);
+  }, [state, projectId, status, search, archived, filters, sort]);
+  const groupKey = (t: Issue) =>
+    group === "project"
+      ? t.project_id
+      : group === "priority"
+        ? String(t.priority)
+        : group === "assignee"
+          ? t.assignee_id || "none"
+          : group === "none"
+            ? "all"
+            : t.status;
+  const boardColumns =
+    group === "status"
+      ? statuses
+      : group === "project"
+        ? state?.projects.map((p) => p.id) || []
+        : group === "priority"
+          ? ["0", "1", "2", "3"]
+          : group === "assignee"
+            ? [
+                "none",
+                ...(state?.entities
+                  .filter((e) => e.kind === "member")
+                  .map((e) => e.id) || []),
+              ]
+            : ["all"];
+  const columnName = (key: string) =>
+    group === "project"
+      ? state?.projects.find((p) => p.id === key)?.name
+      : group === "priority"
+        ? priorities[Number(key)]
+        : group === "assignee"
+          ? state?.entities.find((e) => e.id === key)?.data.name || "未分配"
+          : group === "none"
+            ? "全部任务"
+            : statusNames[key];
   const active =
     state?.issues.filter(
-      (i) => !i.archived && (projectId === "all" || i.project_id === projectId),
+      (i) =>
+        !i.deleted_at &&
+        !i.archived &&
+        (projectId === "all" || i.project_id === projectId),
     ) || [];
   const blocked = (task: Issue) =>
     task.blocked_by.filter((id) => {
       const t = state?.issues.find((i) => i.id === id);
-      return t && !isClosed(t);
+      return t && !t.deleted_at && !isClosed(t);
     }).length;
   const run = async (fn: () => Promise<void>) => {
     setBusy(true);
@@ -152,6 +299,8 @@ export function App() {
   };
   const openTask = (task: Issue) => {
     const { id, key, revision, created_at, updated_at, ...draft } = task;
+    setScreen("tasks");
+    setProjectId(task.project_id);
     setEditor({ task, draft: structuredClone(draft) });
     setTab("detail");
     setComment("");
@@ -159,6 +308,7 @@ export function App() {
     setError("");
   };
   const createTask = () => {
+    setScreen("tasks");
     const id = project?.id || state?.projects[0]?.id;
     if (!id) {
       setProjectForm({
@@ -197,7 +347,7 @@ export function App() {
           patch: draft,
         });
       else await window.localflow.call("create_issue", draft);
-      setEditor(null);
+      discardEditor();
       setNotice("任务已保存到本机");
     });
   const move = (task: Issue, next: string) =>
@@ -208,6 +358,90 @@ export function App() {
         patch: { status: next },
       });
     });
+  const bulk = (operation: Operation, extra: any = {}) =>
+    run(async () => {
+      if (!state) return;
+      const entries = state.issues
+        .filter((i) => selected.includes(i.id))
+        .map((i) => ({ id: i.id, revision: i.revision }));
+      await window.localflow.call(operation, { issues: entries, ...extra });
+      setSelected([]);
+    });
+  const reorderTask = (sourceId: string, targetId: string) =>
+    run(async () => {
+      if (sourceId === targetId) return;
+      const list = [...tasks];
+      const from = list.findIndex((i) => i.id === sourceId),
+        to = list.findIndex((i) => i.id === targetId);
+      if (from < 0 || to < 0) return;
+      const [item] = list.splice(from, 1);
+      list.splice(to, 0, item);
+      await window.localflow.call("reorder_issues", {
+        issues: list.map((i, index) => ({
+          id: i.id,
+          revision: i.revision,
+          rank: index * 10,
+        })),
+      });
+      setSort("rank");
+    });
+  const applyView = (entity: any) => {
+    const f = entity.data.filters;
+    setScreen("tasks");
+    setFilters(f);
+    setProjectId(f.project_id);
+    setStatus(f.status);
+    setSearch(f.query);
+    setArchived(f.archived);
+    setSort(entity.data.sort);
+    setGroup(entity.data.group);
+    setView(entity.data.layout);
+  };
+  useEffect(() => {
+    if (!state) return;
+    const navigate = (id: string) => {
+      const task = state.issues.find((i) => i.id === id);
+      if (task && !task.deleted_at) openTask(task);
+    };
+    const off = window.localflow.onNavigate(navigate);
+    void window.localflow.call("pending_navigation").then((id) => {
+      if (id) navigate(id);
+    });
+    return off;
+  }, [state]);
+  const selectedRows =
+    state?.issues.filter((i) => selected.includes(i.id)) || [];
+  const toggleSelected = (id: string) =>
+    setSelected((old) =>
+      old.includes(id) ? old.filter((x) => x !== id) : [...old, id],
+    );
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey)) return;
+      const field = ["INPUT", "TEXTAREA", "SELECT"].includes(
+        (e.target as HTMLElement)?.tagName,
+      );
+      if (e.key.toLowerCase() === "n" && !field) {
+        e.preventDefault();
+        createTask();
+      }
+      if (e.key.toLowerCase() === "s" && editor) {
+        e.preventDefault();
+        void save();
+      }
+      if (e.key.toLowerCase() === "z" && !field && state?.canUndo) {
+        e.preventDefault();
+        void run(async () => {
+          await window.localflow.call("undo", {
+            token: state.workspaceRevision,
+          });
+          setNotice("最近操作已撤销");
+        });
+      }
+    };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  });
   if (!state)
     return (
       <main className="loading">
@@ -231,11 +465,18 @@ export function App() {
         <div className="nav-label">工作区</div>
         <button
           className={`nav-item ${projectId === "all" ? "selected" : ""}`}
-          onClick={() => setProjectId("all")}
+          onClick={() => {
+            setScreen("tasks");
+            setProjectId("all");
+          }}
         >
           <span className="nav-symbol">▦</span>所有项目
           <span className="count">
-            {state.issues.filter((i) => !i.archived && !isClosed(i)).length}
+            {
+              state.issues.filter(
+                (i) => !i.deleted_at && !i.archived && !isClosed(i),
+              ).length
+            }
           </span>
         </button>
         <div className="nav-label project-label">
@@ -254,23 +495,32 @@ export function App() {
             ＋
           </button>
         </div>
-        {state.projects.map((p) => (
-          <button
-            key={p.id}
-            className={`nav-item ${projectId === p.id ? "selected" : ""}`}
-            onClick={() => setProjectId(p.id)}
-          >
-            <span className="project-dot" style={{ background: p.color }} />
-            {p.name}
-            <span className="count">
-              {
-                state.issues.filter(
-                  (i) => i.project_id === p.id && !i.archived && !isClosed(i),
-                ).length
-              }
-            </span>
-          </button>
-        ))}
+        {state.projects
+          .filter((p) => showArchivedProjects || !p.archived)
+          .map((p) => (
+            <button
+              key={p.id}
+              className={`nav-item ${projectId === p.id ? "selected" : ""}`}
+              onClick={() => {
+                setScreen("tasks");
+                setProjectId(p.id);
+              }}
+            >
+              <span className="project-dot" style={{ background: p.color }} />
+              {p.name}
+              <span className="count">
+                {
+                  state.issues.filter(
+                    (i) =>
+                      i.project_id === p.id &&
+                      !i.deleted_at &&
+                      !i.archived &&
+                      !isClosed(i),
+                  ).length
+                }
+              </span>
+            </button>
+          ))}
         {!state.projects.length && (
           <p className="sidebar-hint">
             创建第一个项目，
@@ -278,6 +528,37 @@ export function App() {
             把计划变成可跟进的任务。
           </p>
         )}
+        <label className="check-row project-archive-toggle">
+          <input
+            type="checkbox"
+            checked={showArchivedProjects}
+            onChange={(e) => setShowArchivedProjects(e.target.checked)}
+          />
+          显示归档项目
+        </label>
+        <div className="feature-nav">
+          {Object.entries(screens).map(([key, name]) => (
+            <button
+              className={`nav-item ${screen === key ? "selected" : ""}`}
+              key={key}
+              onClick={() => setScreen(key)}
+            >
+              {name}
+              {key === "inbox" && (
+                <span className="count">
+                  {
+                    state.entities.filter(
+                      (e) =>
+                        e.kind === "notification" &&
+                        !e.data.read &&
+                        !e.data.dedupe.startsWith("rules-due:"),
+                    ).length
+                  }
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
         <div className="sidebar-bottom">
           <div className="offline">
             <i />
@@ -316,7 +597,7 @@ export function App() {
             </button>
           )}
           <p title={state.dataDir}>{state.dataDir}</p>
-          <span className="version">v0.1.1 · 数据保存在这台电脑</span>
+          <span className="version">v0.2.0 · 数据保存在这台电脑</span>
         </div>
       </aside>
       <main className="workspace">
@@ -325,6 +606,28 @@ export function App() {
             工作区 <span>/</span> {project?.name || "所有项目"}
           </div>
           <div className="header-right">
+            <button
+              aria-label="命令面板"
+              onClick={() => {
+                setPalette(true);
+                setPaletteQuery("");
+              }}
+            >
+              ⌘K
+            </button>
+            <button
+              disabled={!state.canUndo || busy}
+              onClick={() =>
+                void run(async () => {
+                  await window.localflow.call("undo", {
+                    token: state.workspaceRevision,
+                  });
+                  setNotice("最近操作已撤销");
+                })
+              }
+            >
+              撤销
+            </button>
             <span className="local-badge">
               <i /> 本地已连接
             </span>
@@ -333,351 +636,715 @@ export function App() {
             </button>
           </div>
         </header>
-        <section className="page-title">
-          <div>
-            <div className="eyebrow">PROJECT OVERVIEW</div>
-            <h1>{project?.name || "项目总览"}</h1>
-            <p>
-              {project?.description || "从计划、执行到验收，每一步都有记录。"}
-            </p>
-          </div>
-          {project && (
-            <button
-              onClick={() =>
-                setProjectForm({
-                  id: project.id,
-                  name: project.name,
-                  prefix: project.prefix,
-                  description: project.description,
-                  color: project.color,
-                })
-              }
-            >
-              项目设置
-            </button>
-          )}
-        </section>
-        <section className="metrics">
-          {[
-            ["未完成", active.filter((i) => !isClosed(i)).length, "保持关注"],
-            [
-              "进行中",
-              active.filter((i) => i.status === "in_progress").length,
-              "正在推进",
-            ],
-            [
-              "待验收",
-              active.filter((i) => i.status === "review").length,
-              "等待确认",
-            ],
-            [
-              "已完成",
-              active.filter((i) => i.status === "done").length,
-              "交付有据",
-            ],
-          ].map(([name, count, hint], i) => (
-            <div className="metric" key={name}>
-              <span>
-                <i className={`metric-dot dot-${i}`} />
-                {name}
-              </span>
-              <strong>{count}</strong>
-              <small>{hint}</small>
-            </div>
-          ))}
-        </section>
-        <div className="toolbar">
-          <div className="view-switch">
-            {[
-              ["board", "▥ 看板"],
-              ["list", "☷ 列表"],
-              ["milestones", "◈ 里程碑"],
-            ].map(([key, label]) => (
-              <button
-                className={view === key ? "active" : ""}
-                key={key}
-                onClick={() => setView(key)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          <div className="filters">
-            <input
-              id="search"
-              aria-label="搜索任务"
-              placeholder="搜索任务…  ⌘K"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-            <select
-              aria-label="状态筛选"
-              value={status}
-              onChange={(e) => setStatus(e.target.value)}
-            >
-              <option value="all">所有状态</option>
-              {statuses.map((s) => (
-                <option key={s} value={s}>
-                  {statusNames[s]}
-                </option>
-              ))}
-            </select>
-            <label className="archive-filter">
-              <input
-                type="checkbox"
-                checked={archived}
-                onChange={(e) => setArchived(e.target.checked)}
-              />
-              归档
-            </label>
-          </div>
-        </div>
-        {state.backupWarning && (
-          <div className="banner error">{state.backupWarning}</div>
-        )}
-        {error && !projectForm && !deleting && !editor && !milestoneForm && (
-          <div role="alert" className="banner error">
-            {error}
-            <button onClick={() => setError("")}>关闭</button>
-          </div>
-        )}
-        {notice && (
-          <div role="status" className="banner success">
-            {notice}
-          </div>
-        )}
-        {!state.projects.length ? (
-          <section className="empty">
-            <div className="empty-art">▦</div>
-            <h2>给下一个计划，一个独立的项目</h2>
-            <p>任务、里程碑、验收标准与执行记录，全部留在本机。</p>
-            <button
-              className="primary"
-              onClick={() =>
-                setProjectForm({
-                  name: "",
-                  prefix: "PROJ",
-                  description: "",
-                  color: "#8580f9",
-                })
-              }
-            >
-              创建第一个项目
-            </button>
-          </section>
-        ) : view === "board" ? (
-          <div className="board">
-            {statuses.map((s) => (
-              <section
-                className="board-column"
-                key={s}
-                onDragOver={(e) => e.preventDefault()}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  const t = state.issues.find(
-                    (i) => i.id === e.dataTransfer.getData("text/plain"),
-                  );
-                  if (t) void move(t, s);
-                }}
-              >
-                <div className="column-header">
-                  <span>
-                    <i className={`status-dot ${s}`} />
-                    {statusNames[s]}{" "}
-                    <small>{tasks.filter((i) => i.status === s).length}</small>
-                  </span>
-                  <button
-                    aria-label={`新建${statusNames[s]}任务`}
-                    onClick={() => {
-                      createTask();
-                      setEditor((e) =>
-                        e ? { ...e, draft: { ...e.draft, status: s } } : e,
-                      );
-                    }}
-                  >
-                    ＋
-                  </button>
-                </div>
-                <div className="column-cards">
-                  {tasks
-                    .filter((t) => t.status === s)
-                    .map((t) => (
-                      <article
-                        tabIndex={0}
-                        role="button"
-                        aria-label={`${t.key} ${t.title}`}
-                        draggable
-                        key={t.id}
-                        className="task-card"
-                        onDragStart={(e) =>
-                          e.dataTransfer.setData("text/plain", t.id)
-                        }
-                        onClick={() => openTask(t)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") openTask(t);
-                        }}
-                      >
-                        <div className="card-top">
-                          <span>{t.key}</span>
-                          <span className={`priority p-${t.priority}`}>
-                            {priorities[t.priority]}
-                          </span>
-                        </div>
-                        <h3>{t.title}</h3>
-                        {projectId === "all" && (
-                          <div className="card-project">
-                            {
-                              state.projects.find((p) => p.id === t.project_id)
-                                ?.name
-                            }
-                          </div>
-                        )}
-                        <div className="tags">
-                          {t.labels.map((l) => (
-                            <span key={l}>{l}</span>
-                          ))}
-                        </div>
-                        <div className="card-bottom">
-                          {t.checks.length > 0 && (
-                            <span>
-                              ☑ {t.checks.filter((c) => c.done).length}/
-                              {t.checks.length}
-                            </span>
-                          )}
-                          {blocked(t) > 0 && (
-                            <span className="blocked">阻塞 {blocked(t)}</span>
-                          )}
-                          {t.due_date && (
-                            <span
-                              className={
-                                !isClosed(t) && t.due_date < localDay()
-                                  ? "overdue"
-                                  : ""
-                              }
-                            >
-                              {t.due_date.slice(5)}
-                            </span>
-                          )}
-                          {t.parent_id && <span>子任务</span>}
-                        </div>
-                      </article>
-                    ))}
-                  {!tasks.some((i) => i.status === s) && (
-                    <div className="column-empty">暂无任务</div>
-                  )}
-                </div>
-              </section>
-            ))}
-          </div>
-        ) : view === "list" ? (
-          <div className="task-list">
-            <div className="list-head">
-              <span>任务</span>
-              <span>状态</span>
-              <span>优先级</span>
-              <span>截止日期</span>
-            </div>
-            {tasks.map((t) => (
-              <button
-                key={t.id}
-                className="list-row"
-                onClick={() => openTask(t)}
-              >
-                <span>
-                  <small>{t.key}</small>
-                  {t.title}
-                  {blocked(t) > 0 && <em>阻塞</em>}
-                </span>
-                <span>
-                  <i className={`status-dot ${t.status}`} />
-                  {statusNames[t.status]}
-                </span>
-                <span>{priorities[t.priority]}</span>
-                <span
-                  className={
-                    !isClosed(t) && t.due_date && t.due_date < localDay()
-                      ? "overdue"
-                      : ""
+        <TimeTracker state={state} refresh={refresh} compact />
+        {screen !== "tasks" ? (
+          <Advanced
+            key={screen}
+            screen={screen}
+            state={state}
+            refresh={refresh}
+            onIssue={openTask}
+            onApplyView={applyView}
+          />
+        ) : (
+          <>
+            <section className="page-title">
+              <div>
+                <div className="eyebrow">PROJECT OVERVIEW</div>
+                <h1>{project?.name || "项目总览"}</h1>
+                <p>
+                  {project?.description ||
+                    "从计划、执行到验收，每一步都有记录。"}
+                </p>
+              </div>
+              {project && (
+                <button
+                  onClick={() =>
+                    setProjectForm({
+                      id: project.id,
+                      name: project.name,
+                      prefix: project.prefix,
+                      description: project.description,
+                      color: project.color,
+                      status: project.status,
+                      start_date: project.start_date,
+                      target_date: project.target_date,
+                      archived: project.archived,
+                      lead_id: project.lead_id,
+                      health: project.health,
+                      priority: project.priority,
+                    })
                   }
                 >
-                  {t.due_date || "—"}
-                </span>
-              </button>
-            ))}
-            {!tasks.length && (
-              <div className="empty compact">没有符合筛选条件的任务</div>
-            )}
-          </div>
-        ) : (
-          <section className="milestones">
-            <div className="section-heading">
-              <h2>里程碑进度</h2>
-              <button
-                onClick={() =>
-                  setMilestoneForm({
-                    project_id: project?.id || state.projects[0].id,
-                    name: "",
-                    due_date: "",
-                  })
-                }
-              >
-                ＋ 新建里程碑
-              </button>
+                  项目设置
+                </button>
+              )}
+            </section>
+            <section className="metrics">
+              {[
+                [
+                  "未完成",
+                  active.filter((i) => !isClosed(i)).length,
+                  "保持关注",
+                ],
+                [
+                  "进行中",
+                  active.filter(
+                    (i) => category(state.settings, i.status) === "in_progress",
+                  ).length,
+                  "正在推进",
+                ],
+                [
+                  "待验收",
+                  active.filter(
+                    (i) => category(state.settings, i.status) === "review",
+                  ).length,
+                  "等待确认",
+                ],
+                [
+                  "已完成",
+                  active.filter(
+                    (i) => category(state.settings, i.status) === "done",
+                  ).length,
+                  "交付有据",
+                ],
+              ].map(([name, count, hint], i) => (
+                <div className="metric" key={name}>
+                  <span>
+                    <i className={`metric-dot dot-${i}`} />
+                    {name}
+                  </span>
+                  <strong>{count}</strong>
+                  <small>{hint}</small>
+                </div>
+              ))}
+            </section>
+            <div className="toolbar">
+              <div className="view-switch">
+                {[
+                  ["board", "▥ 看板"],
+                  ["list", "☷ 列表"],
+                  ["milestones", "◈ 里程碑"],
+                ].map(([key, label]) => (
+                  <button
+                    className={view === key ? "active" : ""}
+                    key={key}
+                    onClick={() => setView(key)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <div className="filters">
+                <input
+                  id="search"
+                  aria-label="搜索任务"
+                  placeholder="搜索任务…  ⌘K"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                />
+                <select
+                  aria-label="状态筛选"
+                  value={status}
+                  onChange={(e) => setStatus(e.target.value)}
+                >
+                  <option value="all">所有状态</option>
+                  {statuses.map((s) => (
+                    <option key={s} value={s}>
+                      {statusNames[s]}
+                    </option>
+                  ))}
+                </select>
+                <label className="archive-filter">
+                  <input
+                    type="checkbox"
+                    checked={archived}
+                    onChange={(e) => setArchived(e.target.checked)}
+                  />
+                  归档
+                </label>
+              </div>
             </div>
-            {state.milestones
-              .filter((m) => projectId === "all" || m.project_id === projectId)
-              .map((m) => {
-                const items = state.issues.filter(
-                    (i) => i.milestone_id === m.id && !i.archived,
-                  ),
-                  done = items.filter(isClosed).length;
-                return (
-                  <article key={m.id} className="milestone-card">
-                    <div>
-                      <span className="eyebrow">
-                        {
-                          state.projects.find((p) => p.id === m.project_id)
-                            ?.name
-                        }
-                      </span>
-                      <h3>{m.name}</h3>
-                      <p>
-                        {m.due_date
-                          ? `目标日期 ${m.due_date}`
-                          : "未设置目标日期"}
-                      </p>
-                    </div>
-                    <div>
-                      <strong>
-                        {done} / {items.length}
-                      </strong>
-                      <div className="progress-track">
-                        <i
-                          style={{
-                            width: `${items.length ? (done / items.length) * 100 : 0}%`,
-                          }}
-                        />
-                      </div>
-                      <small>已关闭任务（含取消）</small>
-                    </div>
-                  </article>
-                );
-              })}
-            {!state.milestones.some(
-              (m) => projectId === "all" || m.project_id === projectId,
-            ) && (
-              <div className="empty compact">
-                用里程碑为一组任务设定交付目标。
+            {state.backupWarning && (
+              <div className="banner error">{state.backupWarning}</div>
+            )}
+            {error &&
+              !projectForm &&
+              !deleting &&
+              !editor &&
+              !milestoneForm && (
+                <div role="alert" className="banner error">
+                  {error}
+                  <button onClick={() => setError("")}>关闭</button>
+                </div>
+              )}
+            {notice && (
+              <div role="status" className="banner success">
+                {notice}
               </div>
             )}
-          </section>
+            {recoverDraft && !editor && (
+              <div className="banner warning">
+                有一份未保存的任务草稿。
+                <button
+                  onClick={() => {
+                    setEditor({
+                      task: recoverDraft.task,
+                      draft: recoverDraft.draft,
+                    });
+                    setLabelText(recoverDraft.labelText || "");
+                    setRecoverDraft(null);
+                  }}
+                >
+                  恢复草稿
+                </button>
+                <button
+                  onClick={() => {
+                    localStorage.removeItem("localflow-draft");
+                    setRecoverDraft(null);
+                  }}
+                >
+                  放弃草稿
+                </button>
+              </div>
+            )}
+            <div className="extended-toolbar">
+              <button onClick={() => setShowFilters(!showFilters)}>
+                高级筛选
+              </button>
+              <select
+                aria-label="任务排序"
+                value={sort}
+                onChange={(e) => setSort(e.target.value)}
+              >
+                {[
+                  ["priority", "优先级"],
+                  ["updated", "更新时间"],
+                  ["due", "截止日期"],
+                  ["title", "标题"],
+                  ["rank", "手动排序"],
+                ].map(([id, name]) => (
+                  <option key={id} value={id}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+              <select
+                aria-label="任务分组"
+                value={group}
+                onChange={(e) => setGroup(e.target.value)}
+              >
+                {[
+                  ["status", "按状态"],
+                  ["project", "按项目"],
+                  ["priority", "按优先级"],
+                  ["assignee", "按负责人"],
+                  ["none", "不分组"],
+                ].map(([id, name]) => (
+                  <option key={id} value={id}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+              <button onClick={() => setView("tree")}>任务树</button>
+              <button onClick={() => setSavedViewName("")}>保存当前视图</button>
+              <button onClick={() => setSelected(tasks.map((i) => i.id))}>
+                选择全部
+              </button>
+              {selected.length > 0 && (
+                <>
+                  <span>已选 {selected.length} 项</span>
+                  <select
+                    aria-label="批量状态"
+                    defaultValue=""
+                    onChange={(e) => {
+                      if (e.target.value)
+                        void bulk("bulk_update", {
+                          patch: { status: e.target.value },
+                        });
+                      e.target.value = "";
+                    }}
+                  >
+                    <option value="">批量设状态</option>
+                    {statuses.map((id) => (
+                      <option key={id} value={id}>
+                        {statusNames[id]}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label="批量负责人"
+                    defaultValue=""
+                    onChange={(e) => {
+                      if (e.target.value)
+                        void bulk("bulk_update", {
+                          patch: {
+                            assignee_id:
+                              e.target.value === "none" ? null : e.target.value,
+                          },
+                        });
+                      e.target.value = "";
+                    }}
+                  >
+                    <option value="">批量分配</option>
+                    <option value="none">未分配</option>
+                    {state.entities
+                      .filter((e) => e.kind === "member")
+                      .map((e) => (
+                        <option key={e.id} value={e.id}>
+                          {e.data.name}
+                        </option>
+                      ))}
+                  </select>
+                  <select
+                    aria-label="批量优先级"
+                    defaultValue=""
+                    onChange={(e) => {
+                      if (e.target.value !== "")
+                        void bulk("bulk_update", {
+                          patch: { priority: Number(e.target.value) },
+                        });
+                      e.target.value = "";
+                    }}
+                  >
+                    <option value="">批量优先级</option>
+                    {priorities.map((p, index) => (
+                      <option key={index} value={index}>
+                        {p}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label="批量移动项目"
+                    defaultValue=""
+                    onChange={(e) => {
+                      if (e.target.value)
+                        void bulk("move_issues", {
+                          project_id: e.target.value,
+                        });
+                      e.target.value = "";
+                    }}
+                  >
+                    <option value="">移动到项目</option>
+                    {state.projects
+                      .filter((p) => !p.archived)
+                      .map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name}
+                        </option>
+                      ))}
+                  </select>
+                  <button
+                    onClick={() =>
+                      void bulk("bulk_update", {
+                        patch: { archived: !archived },
+                      })
+                    }
+                  >
+                    {archived ? "取消归档" : "归档所选"}
+                  </button>
+                  <button
+                    onClick={() =>
+                      setConfirmAction({
+                        title: "移入回收站？",
+                        body: "所选任务及其子任务将进入回收站，可恢复。",
+                        action: async () => {
+                          await bulk("trash_issues");
+                        },
+                      })
+                    }
+                  >
+                    删除所选
+                  </button>
+                  <button onClick={() => setSelected([])}>取消选择</button>
+                </>
+              )}
+            </div>
+            {showFilters && (
+              <div className="advanced-filters">
+                <label>
+                  优先级
+                  <select
+                    value={filters.priority}
+                    onChange={(e) =>
+                      setFilters({
+                        ...filters,
+                        priority: Number(e.target.value),
+                      })
+                    }
+                  >
+                    <option value={-1}>全部</option>
+                    {priorities.map((p, index) => (
+                      <option key={index} value={index}>
+                        {p}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  标签
+                  <input
+                    value={filters.label}
+                    onChange={(e) =>
+                      setFilters({ ...filters, label: e.target.value })
+                    }
+                  />
+                </label>
+                <label>
+                  负责人
+                  <select
+                    value={filters.assignee_id}
+                    onChange={(e) =>
+                      setFilters({ ...filters, assignee_id: e.target.value })
+                    }
+                  >
+                    <option value="all">全部</option>
+                    <option value="none">未分配</option>
+                    {state.entities
+                      .filter((e) => e.kind === "member")
+                      .map((e) => (
+                        <option key={e.id} value={e.id}>
+                          {e.data.name}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+                <label>
+                  迭代
+                  <select
+                    value={filters.cycle_id}
+                    onChange={(e) =>
+                      setFilters({ ...filters, cycle_id: e.target.value })
+                    }
+                  >
+                    <option value="all">全部</option>
+                    <option value="none">未分配</option>
+                    {state.entities
+                      .filter((e) => e.kind === "cycle")
+                      .map((e) => (
+                        <option key={e.id} value={e.id}>
+                          {e.data.name}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+                <label>
+                  到期范围
+                  <select
+                    value={filters.due}
+                    onChange={(e) =>
+                      setFilters({ ...filters, due: e.target.value as any })
+                    }
+                  >
+                    <option value="any">不限</option>
+                    <option value="overdue">已逾期</option>
+                    <option value="today">今天</option>
+                    <option value="week">未来七天</option>
+                  </select>
+                </label>
+                <button
+                  onClick={() => {
+                    setFilters(filterSchema.parse({}));
+                    setStatus("all");
+                    setSearch("");
+                  }}
+                >
+                  重置筛选
+                </button>
+              </div>
+            )}
+            {!state.projects.length ? (
+              <section className="empty">
+                <div className="empty-art">▦</div>
+                <h2>给下一个计划，一个独立的项目</h2>
+                <p>任务、里程碑、验收标准与执行记录，全部留在本机。</p>
+                <button
+                  className="primary"
+                  onClick={() =>
+                    setProjectForm({
+                      name: "",
+                      prefix: "PROJ",
+                      description: "",
+                      color: "#8580f9",
+                    })
+                  }
+                >
+                  创建第一个项目
+                </button>
+              </section>
+            ) : view === "board" ? (
+              <div className="board">
+                {boardColumns.map((s) => (
+                  <section
+                    className="board-column"
+                    key={s}
+                    onDragOver={(e) => e.preventDefault()}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      const t = state.issues.find(
+                        (i) => i.id === e.dataTransfer.getData("text/plain"),
+                      );
+                      if (t) {
+                        if (group === "status") void move(t, s);
+                        else if (group === "project")
+                          void run(async () => {
+                            await window.localflow.call("move_issues", {
+                              issues: [{ id: t.id, revision: t.revision }],
+                              project_id: s,
+                            });
+                          });
+                        else if (group === "priority" || group === "assignee")
+                          void run(async () => {
+                            await window.localflow.call("update_issue", {
+                              id: t.id,
+                              revision: t.revision,
+                              patch:
+                                group === "priority"
+                                  ? { priority: Number(s) }
+                                  : { assignee_id: s === "none" ? null : s },
+                            });
+                          });
+                      }
+                    }}
+                  >
+                    <div className="column-header">
+                      <span>
+                        <i className={`status-dot ${s}`} />
+                        {columnName(s)}{" "}
+                        <small>
+                          {tasks.filter((i) => groupKey(i) === s).length}
+                        </small>
+                      </span>
+                      <button
+                        aria-label={`新建${statusNames[s]}任务`}
+                        onClick={() => {
+                          createTask();
+                          setEditor((e) =>
+                            e
+                              ? {
+                                  ...e,
+                                  draft: {
+                                    ...e.draft,
+                                    ...(group === "status"
+                                      ? { status: s }
+                                      : {}),
+                                  },
+                                }
+                              : e,
+                          );
+                        }}
+                      >
+                        ＋
+                      </button>
+                    </div>
+                    <div className="column-cards">
+                      {tasks
+                        .filter((t) => groupKey(t) === s)
+                        .map((t) => (
+                          <article
+                            tabIndex={0}
+                            role="button"
+                            aria-label={`${t.key} ${t.title}`}
+                            draggable
+                            key={t.id}
+                            className="task-card"
+                            onDragOver={(e) => e.preventDefault()}
+                            onDrop={(e) => {
+                              const sourceId =
+                                  e.dataTransfer.getData("text/plain"),
+                                source = state.issues.find(
+                                  (i) => i.id === sourceId,
+                                );
+                              if (source && groupKey(source) === groupKey(t)) {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                void reorderTask(sourceId, t.id);
+                              }
+                            }}
+                            onDragStart={(e) =>
+                              e.dataTransfer.setData("text/plain", t.id)
+                            }
+                            onClick={() => openTask(t)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") openTask(t);
+                            }}
+                          >
+                            <input
+                              className="card-select"
+                              aria-label={`选择 ${t.key}`}
+                              type="checkbox"
+                              checked={selected.includes(t.id)}
+                              onClick={(e) => e.stopPropagation()}
+                              onChange={() => toggleSelected(t.id)}
+                            />
+                            <div className="card-top">
+                              <span>{t.key}</span>
+                              <span className={`priority p-${t.priority}`}>
+                                {priorities[t.priority]}
+                              </span>
+                            </div>
+                            <h3>{t.title}</h3>
+                            {projectId === "all" && (
+                              <div className="card-project">
+                                {
+                                  state.projects.find(
+                                    (p) => p.id === t.project_id,
+                                  )?.name
+                                }
+                              </div>
+                            )}
+                            <div className="tags">
+                              {t.labels.map((l) => (
+                                <span key={l}>{l}</span>
+                              ))}
+                            </div>
+                            <div className="card-bottom">
+                              {t.checks.length > 0 && (
+                                <span>
+                                  ☑ {t.checks.filter((c) => c.done).length}/
+                                  {t.checks.length}
+                                </span>
+                              )}
+                              {blocked(t) > 0 && (
+                                <span className="blocked">
+                                  阻塞 {blocked(t)}
+                                </span>
+                              )}
+                              {t.due_date && (
+                                <span
+                                  className={
+                                    !isClosed(t) && t.due_date < localDay()
+                                      ? "overdue"
+                                      : ""
+                                  }
+                                >
+                                  {t.due_date.slice(5)}
+                                </span>
+                              )}
+                              {t.parent_id && <span>子任务</span>}
+                            </div>
+                          </article>
+                        ))}
+                      {!tasks.some((i) => groupKey(i) === s) && (
+                        <div className="column-empty">暂无任务</div>
+                      )}
+                    </div>
+                  </section>
+                ))}
+              </div>
+            ) : view === "list" || view === "tree" ? (
+              <TaskTable
+                tasks={tasks}
+                state={state}
+                layout={view}
+                group={group}
+                selected={selected}
+                onSelect={toggleSelected}
+                onOpen={openTask}
+                onReorder={(id, delta) => {
+                  const index = tasks.findIndex((i) => i.id === id),
+                    target = tasks[index + delta];
+                  if (target) void reorderTask(id, target.id);
+                }}
+              />
+            ) : (
+              <section className="milestones">
+                <div className="section-heading">
+                  <h2>里程碑进度</h2>
+                  <button
+                    onClick={() =>
+                      setMilestoneForm({
+                        project_id: project?.id || state.projects[0].id,
+                        name: "",
+                        due_date: "",
+                      })
+                    }
+                  >
+                    ＋ 新建里程碑
+                  </button>
+                </div>
+                {state.milestones
+                  .filter(
+                    (m) => projectId === "all" || m.project_id === projectId,
+                  )
+                  .map((m) => {
+                    const items = state.issues.filter(
+                        (i) =>
+                          i.milestone_id === m.id &&
+                          !i.deleted_at &&
+                          !i.archived,
+                      ),
+                      done = items.filter(isClosed).length;
+                    return (
+                      <article key={m.id} className="milestone-card">
+                        <div>
+                          <span className="eyebrow">
+                            {
+                              state.projects.find((p) => p.id === m.project_id)
+                                ?.name
+                            }
+                          </span>
+                          <h3>{m.name}</h3>
+                          <div className="row-actions">
+                            <button onClick={() => setMilestoneForm({ ...m })}>
+                              编辑里程碑
+                            </button>
+                            <button
+                              onClick={() =>
+                                setConfirmAction({
+                                  title: "删除里程碑？",
+                                  body: "关联任务会保留，里程碑分配会清空。",
+                                  action: async () => {
+                                    await window.localflow.call(
+                                      "delete_milestone",
+                                      { id: m.id },
+                                    );
+                                  },
+                                })
+                              }
+                            >
+                              删除里程碑
+                            </button>
+                          </div>
+                          <p>
+                            {m.due_date
+                              ? `目标日期 ${m.due_date}`
+                              : "未设置目标日期"}
+                          </p>
+                        </div>
+                        <div>
+                          <strong>
+                            {done} / {items.length}
+                          </strong>
+                          <div className="progress-track">
+                            <i
+                              style={{
+                                width: `${items.length ? (done / items.length) * 100 : 0}%`,
+                              }}
+                            />
+                          </div>
+                          <small>已关闭任务（含取消）</small>
+                        </div>
+                      </article>
+                    );
+                  })}
+                {!state.milestones.some(
+                  (m) => projectId === "all" || m.project_id === projectId,
+                ) && (
+                  <div className="empty compact">
+                    用里程碑为一组任务设定交付目标。
+                  </div>
+                )}
+              </section>
+            )}
+            <footer>
+              <span>
+                {tasks.length} 个任务 · {archived ? "归档" : "活跃"}视图
+              </span>
+              <span>本地持久化 · 无云端同步</span>
+            </footer>
+          </>
         )}
-        <footer>
-          <span>
-            {tasks.length} 个任务 · {archived ? "归档" : "活跃"}视图
-          </span>
-          <span>本地持久化 · 无云端同步</span>
-        </footer>
       </main>
       {projectForm && (
         <div className="modal-shade">
@@ -754,6 +1421,127 @@ export function App() {
                   setProjectForm({ ...projectForm, color: e.target.value })
                 }
               />
+            </label>
+            <div className="field-grid">
+              <label>
+                项目状态
+                <select
+                  aria-label="项目状态"
+                  value={projectForm.status || "planned"}
+                  onChange={(e) =>
+                    setProjectForm({
+                      ...projectForm,
+                      status: e.target.value as Project["status"],
+                    })
+                  }
+                >
+                  {Object.entries({
+                    planned: "计划中",
+                    active: "进行中",
+                    paused: "暂停",
+                    done: "已完成",
+                    cancelled: "已取消",
+                  }).map(([k, v]) => (
+                    <option key={k} value={k}>
+                      {v}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                健康度
+                <select
+                  aria-label="健康度"
+                  value={projectForm.health || "on_track"}
+                  onChange={(e) =>
+                    setProjectForm({
+                      ...projectForm,
+                      health: e.target.value as Project["health"],
+                    })
+                  }
+                >
+                  <option value="on_track">正常</option>
+                  <option value="at_risk">有风险</option>
+                  <option value="off_track">已偏离</option>
+                </select>
+              </label>
+              <label>
+                开始日期
+                <input
+                  type="date"
+                  value={projectForm.start_date || ""}
+                  onChange={(e) =>
+                    setProjectForm({
+                      ...projectForm,
+                      start_date: e.target.value,
+                    })
+                  }
+                />
+              </label>
+              <label>
+                结束日期
+                <input
+                  type="date"
+                  value={projectForm.target_date || ""}
+                  onChange={(e) =>
+                    setProjectForm({
+                      ...projectForm,
+                      target_date: e.target.value,
+                    })
+                  }
+                />
+              </label>
+              <label>
+                项目负责人
+                <select
+                  aria-label="项目负责人"
+                  value={projectForm.lead_id || ""}
+                  onChange={(e) =>
+                    setProjectForm({
+                      ...projectForm,
+                      lead_id: e.target.value || null,
+                    })
+                  }
+                >
+                  <option value="">未分配</option>
+                  {state.entities
+                    .filter((e) => e.kind === "member")
+                    .map((e) => (
+                      <option key={e.id} value={e.id}>
+                        {e.data.name}
+                      </option>
+                    ))}
+                </select>
+              </label>
+              <label>
+                项目优先级
+                <select
+                  aria-label="项目优先级"
+                  value={projectForm.priority ?? 2}
+                  onChange={(e) =>
+                    setProjectForm({
+                      ...projectForm,
+                      priority: Number(e.target.value),
+                    })
+                  }
+                >
+                  {priorities.map((p, i) => (
+                    <option key={i} value={i}>
+                      {p}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <label className="check-row">
+              <input
+                type="checkbox"
+                checked={!!projectForm.archived}
+                onChange={(e) =>
+                  setProjectForm({ ...projectForm, archived: e.target.checked })
+                }
+              />
+              归档项目（可切换显示归档项目后恢复）
             </label>
             {error && <p className="error">{error}</p>}
             <button className="primary" disabled={busy}>
@@ -884,13 +1672,17 @@ export function App() {
             onSubmit={(e) => {
               e.preventDefault();
               void run(async () => {
-                await window.localflow.call("create_milestone", milestoneForm);
+                const { id, ...milestone } = milestoneForm;
+                await window.localflow.call(
+                  id ? "update_milestone" : "create_milestone",
+                  id ? { id, milestone } : milestone,
+                );
                 setMilestoneForm(null);
               });
             }}
           >
             <div className="modal-heading">
-              <h2>新建里程碑</h2>
+              <h2>{milestoneForm.id ? "编辑里程碑" : "新建里程碑"}</h2>
               <button type="button" onClick={() => setMilestoneForm(null)}>
                 关闭
               </button>
@@ -940,7 +1732,7 @@ export function App() {
             </label>
             {error && <p className="error">{error}</p>}
             <button className="primary" disabled={busy}>
-              创建里程碑
+              {milestoneForm.id ? "保存里程碑" : "创建里程碑"}
             </button>
           </form>
         </div>
@@ -959,7 +1751,7 @@ export function App() {
                 </span>
                 <h2>{editor.task ? "任务详情" : "新建任务"}</h2>
               </div>
-              <button onClick={() => setEditor(null)}>放弃并关闭</button>
+              <button onClick={discardEditor}>放弃并关闭</button>
             </div>
             <div className="editor-tabs">
               {[
@@ -1074,6 +1866,112 @@ export function App() {
                       />
                     </label>
                   </div>
+                  {!editor.task &&
+                    state.entities.some((e) => e.kind === "template") && (
+                      <label>
+                        从模板创建
+                        <select
+                          defaultValue=""
+                          aria-label="从模板创建"
+                          onChange={(e) => {
+                            const template = state.entities.find(
+                              (t) => t.id === e.target.value,
+                            );
+                            if (template) {
+                              patch({
+                                ...template.data.issue,
+                                project_id: editor.draft.project_id,
+                              });
+                              if (template.data.issue.labels)
+                                setLabelText(
+                                  template.data.issue.labels.join(", "),
+                                );
+                            }
+                          }}
+                        >
+                          <option value="">选择模板</option>
+                          {state.entities
+                            .filter(
+                              (e) =>
+                                e.kind === "template" &&
+                                (!e.data.project_id ||
+                                  e.data.project_id ===
+                                    editor.draft.project_id),
+                            )
+                            .map((e) => (
+                              <option key={e.id} value={e.id}>
+                                {e.data.name}
+                              </option>
+                            ))}
+                        </select>
+                      </label>
+                    )}
+                  <div className="field-grid">
+                    <label>
+                      负责人
+                      <select
+                        aria-label="任务负责人"
+                        value={editor.draft.assignee_id || ""}
+                        onChange={(e) =>
+                          patch({ assignee_id: e.target.value || null })
+                        }
+                      >
+                        <option value="">未分配</option>
+                        {state.entities
+                          .filter((e) => e.kind === "member")
+                          .map((e) => (
+                            <option key={e.id} value={e.id}>
+                              {e.data.name}
+                            </option>
+                          ))}
+                      </select>
+                    </label>
+                    <label>
+                      估算点数
+                      <input
+                        aria-label="估算点数"
+                        type="number"
+                        min="0"
+                        max="10000"
+                        value={editor.draft.estimate}
+                        onChange={(e) =>
+                          patch({ estimate: Number(e.target.value) })
+                        }
+                      />
+                    </label>
+                    <label>
+                      开始日期
+                      <input
+                        type="date"
+                        value={editor.draft.start_date}
+                        onChange={(e) => patch({ start_date: e.target.value })}
+                      />
+                    </label>
+                    <label>
+                      迭代
+                      <select
+                        aria-label="任务迭代"
+                        value={editor.draft.cycle_id || ""}
+                        onChange={(e) =>
+                          patch({ cycle_id: e.target.value || null })
+                        }
+                      >
+                        <option value="">无迭代</option>
+                        {state.entities
+                          .filter(
+                            (e) =>
+                              e.kind === "cycle" &&
+                              e.data.project_id === editor.draft.project_id &&
+                              !e.data.archived,
+                          )
+                          .map((e) => (
+                            <option key={e.id} value={e.id}>
+                              {e.data.name}
+                            </option>
+                          ))}
+                      </select>
+                    </label>
+                  </div>
                   <label>
                     描述与成果位置
                     <textarea
@@ -1084,6 +1982,10 @@ export function App() {
                       placeholder="背景、工作范围、成果路径或链接…"
                     />
                   </label>
+                  <details>
+                    <summary>预览描述排版</summary>
+                    <Markdown text={editor.draft.description} />
+                  </details>
                   <div className="field-grid">
                     <label>
                       父任务
@@ -1145,7 +2047,7 @@ export function App() {
                     {state.issues
                       .filter(
                         (i) =>
-                          i.project_id === editor.draft.project_id &&
+                          !i.deleted_at &&
                           i.id !== editor.task?.id &&
                           !i.archived,
                       )
@@ -1172,7 +2074,7 @@ export function App() {
                       ))}
                     {!state.issues.some(
                       (i) =>
-                        i.project_id === editor.draft.project_id &&
+                        !i.deleted_at &&
                         i.id !== editor.task?.id &&
                         !i.archived,
                     ) && <p className="muted">项目中暂无其他任务</p>}
@@ -1236,6 +2138,95 @@ export function App() {
                       </button>
                     </div>
                   ))}
+                  <label>
+                    重复于
+                    <select
+                      aria-label="重复于"
+                      value={editor.draft.duplicate_of || ""}
+                      onChange={(e) =>
+                        patch({ duplicate_of: e.target.value || null })
+                      }
+                    >
+                      <option value="">不是重复任务</option>
+                      {state.issues
+                        .filter(
+                          (i) => i.id !== editor.task?.id && !i.deleted_at,
+                        )
+                        .map((i) => (
+                          <option key={i.id} value={i.id}>
+                            {i.key} {i.title}
+                          </option>
+                        ))}
+                    </select>
+                  </label>
+                  <details>
+                    <summary>相关任务</summary>
+                    {state.issues
+                      .filter((i) => i.id !== editor.task?.id && !i.deleted_at)
+                      .map((i) => (
+                        <label className="check-row" key={i.id}>
+                          <input
+                            type="checkbox"
+                            checked={editor.draft.related_ids.includes(i.id)}
+                            onChange={(e) =>
+                              patch({
+                                related_ids: e.target.checked
+                                  ? [...editor.draft.related_ids, i.id]
+                                  : editor.draft.related_ids.filter(
+                                      (k) => k !== i.id,
+                                    ),
+                              })
+                            }
+                          />
+                          {i.key} {i.title}
+                        </label>
+                      ))}
+                  </details>
+                  {editor.task && (
+                    <>
+                      <div className="subheading">任务关系导航</div>
+                      <div className="relation-links">
+                        {state.issues
+                          .filter(
+                            (i) =>
+                              !i.deleted_at &&
+                              (i.id === editor.draft.parent_id ||
+                                i.parent_id === editor.task!.id ||
+                                editor.draft.blocked_by.includes(i.id) ||
+                                editor.draft.related_ids.includes(i.id) ||
+                                i.id === editor.draft.duplicate_of),
+                          )
+                          .map((i) => (
+                            <button
+                              key={i.id}
+                              onClick={() =>
+                                setConfirmAction({
+                                  title: "打开关联任务？",
+                                  body: "当前未保存修改会保留为草稿，切换后可在草稿入口恢复。",
+                                  action: async () => {
+                                    setRecoverDraft({ ...editor, labelText });
+                                    openTask(i);
+                                  },
+                                })
+                              }
+                            >
+                              {i.key} · {i.title}
+                            </button>
+                          ))}
+                      </div>
+                      <TimeTracker
+                        state={state}
+                        issue={editor.task}
+                        refresh={refresh}
+                      />
+                      <Attachments
+                        state={state}
+                        owner_type="issue"
+                        owner_id={editor.task.id}
+                        refresh={refresh}
+                      />
+                    </>
+                  )}
                   {editor.task && (
                     <label className="check-row">
                       <input
@@ -1249,6 +2240,51 @@ export function App() {
                 </>
               ) : tab === "handoff" ? (
                 <>
+                  {editor.task && (
+                    <section className="session-links">
+                      <div className="section-heading">
+                        <h3>关联对话</h3>
+                        <button
+                          onClick={() => setSessionForm({ title: "", url: "" })}
+                        >
+                          ＋ 绑定对话
+                        </button>
+                      </div>
+                      {state.entities
+                        .filter(
+                          (e) =>
+                            e.kind === "session" &&
+                            e.data.issue_id === editor.task!.id,
+                        )
+                        .map((e) => (
+                          <div className="row-actions" key={e.id}>
+                            <button
+                              onClick={() =>
+                                void run(async () => {
+                                  await window.localflow.call("open_link", {
+                                    url: e.data.url,
+                                  });
+                                })
+                              }
+                            >
+                              {e.data.title}
+                            </button>
+                            <button
+                              onClick={() =>
+                                void run(async () => {
+                                  await window.localflow.call("delete_entity", {
+                                    id: e.id,
+                                    revision: e.revision,
+                                  });
+                                })
+                              }
+                            >
+                              移除绑定
+                            </button>
+                          </div>
+                        ))}
+                    </section>
+                  )}
                   <p className="section-note">
                     为下一次工作保留足够背景。新对话先读任务和本记录，再核对实际成果。
                   </p>
@@ -1319,7 +2355,46 @@ export function App() {
                               {c.author}
                               <small>{dateLabel(c.created_at)}</small>
                             </div>
-                            <p>{c.body}</p>
+                            <Markdown text={c.body} />
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setEditComment({
+                                  id: c.id,
+                                  body: c.body,
+                                  previous_body: c.body,
+                                })
+                              }
+                            >
+                              编辑评论
+                            </button>
+                            {editComment?.id === c.id && (
+                              <div>
+                                <textarea
+                                  aria-label="编辑评论内容"
+                                  value={editComment.body}
+                                  onChange={(e) =>
+                                    setEditComment({
+                                      ...editComment,
+                                      body: e.target.value,
+                                    })
+                                  }
+                                />
+                                <button
+                                  onClick={() =>
+                                    void run(async () => {
+                                      await window.localflow.call(
+                                        "edit_comment",
+                                        editComment,
+                                      );
+                                      setEditComment(null);
+                                    })
+                                  }
+                                >
+                                  保存评论
+                                </button>
+                              </div>
+                            )}
                           </article>
                         ))}
                       <h3>活动记录</h3>
@@ -1342,6 +2417,129 @@ export function App() {
                 </>
               )}
             </div>
+            {editor.task && (
+              <div className="issue-actions">
+                <button
+                  onClick={() =>
+                    void run(async () => {
+                      const result = await window.localflow.call("copy_issue", {
+                        id: editor.task!.id,
+                      });
+                      openTask(result);
+                      setNotice("已从已保存版本复制任务");
+                    })
+                  }
+                >
+                  复制任务
+                </button>
+                <select
+                  aria-label="移动当前任务"
+                  defaultValue=""
+                  onChange={(e) => {
+                    if (e.target.value) {
+                      const destination = e.target.value;
+                      void run(async () => {
+                        const updated = await window.localflow.call(
+                          "update_issue",
+                          {
+                            id: editor.task!.id,
+                            revision: editor.task!.revision,
+                            patch: editor.draft,
+                          },
+                        );
+                        const moved = await window.localflow.call(
+                          "move_issues",
+                          {
+                            issues: [
+                              { id: updated.id, revision: updated.revision },
+                            ],
+                            project_id: destination,
+                          },
+                        );
+                        openTask(moved.find((i: Issue) => i.id === updated.id));
+                      });
+                    }
+                  }}
+                >
+                  <option value="">保存并移动到项目</option>
+                  {state.projects
+                    .filter(
+                      (p) => p.id !== editor.draft.project_id && !p.archived,
+                    )
+                    .map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                </select>
+                <button
+                  onClick={() =>
+                    void run(async () => {
+                      await window.localflow.call("save_entity", {
+                        kind: "template",
+                        data: {
+                          name: editor.draft.title,
+                          project_id: editor.draft.project_id,
+                          issue: editor.draft,
+                        },
+                      });
+                      setNotice("任务内容已保存为模板");
+                    })
+                  }
+                >
+                  保存为模板
+                </button>
+                <button
+                  onClick={() =>
+                    void run(async () => {
+                      await window.localflow.call("copy", {
+                        text: `localflow://issue/${editor.task!.id}`,
+                      });
+                      setNotice("任务链接已复制");
+                    })
+                  }
+                >
+                  复制任务链接
+                </button>
+                <button
+                  onClick={() =>
+                    void run(async () => {
+                      await window.localflow.call("copy", {
+                        text: continuationPrompt(state, {
+                          ...editor.task!,
+                          ...editor.draft,
+                        }),
+                      });
+                      setNotice("AI 续接指令已复制");
+                    })
+                  }
+                >
+                  复制续接指令
+                </button>
+                <button
+                  className="danger"
+                  onClick={() =>
+                    setConfirmAction({
+                      title: "将任务移入回收站？",
+                      body: "这项任务及其子任务将进入回收站，可恢复。",
+                      action: async () => {
+                        await window.localflow.call("trash_issues", {
+                          issues: [
+                            {
+                              id: editor.task!.id,
+                              revision: editor.task!.revision,
+                            },
+                          ],
+                        });
+                        discardEditor();
+                      },
+                    })
+                  }
+                >
+                  移入回收站
+                </button>
+              </div>
+            )}
             <div className="modal-footer">
               <span>
                 {editor.task
@@ -1357,6 +2555,202 @@ export function App() {
                 {busy ? "正在保存…" : "保存任务"}
               </button>
             </div>
+          </section>
+        </div>
+      )}
+      {palette && (
+        <div className="modal-shade">
+          <section
+            className="modal small command-palette"
+            role="dialog"
+            aria-label="命令面板"
+          >
+            <input
+              autoFocus
+              aria-label="搜索命令和任务"
+              placeholder="搜索命令、项目、任务…"
+              value={paletteQuery}
+              onChange={(e) => setPaletteQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") setPalette(false);
+              }}
+            />
+            <button
+              onClick={() => {
+                setPalette(false);
+                createTask();
+              }}
+            >
+              新建任务 ⌘N
+            </button>
+            {Object.entries(screens)
+              .filter(([_, name]) => name.includes(paletteQuery))
+              .map(([key, name]) => (
+                <button
+                  key={key}
+                  onClick={() => {
+                    setScreen(key);
+                    setPalette(false);
+                  }}
+                >
+                  {name}
+                </button>
+              ))}
+            {state.projects
+              .filter((p) => p.name.includes(paletteQuery))
+              .map((p) => (
+                <button
+                  key={p.id}
+                  onClick={() => {
+                    setProjectId(p.id);
+                    setScreen("tasks");
+                    setPalette(false);
+                  }}
+                >
+                  项目 · {p.name}
+                </button>
+              ))}
+            {state.issues
+              .filter(
+                (i) =>
+                  !i.deleted_at &&
+                  `${i.key} ${i.title}`
+                    .toLowerCase()
+                    .includes(paletteQuery.toLowerCase()),
+              )
+              .slice(0, 30)
+              .map((i) => (
+                <button
+                  key={i.id}
+                  onClick={() => {
+                    openTask(i);
+                    setPalette(false);
+                  }}
+                >
+                  {i.key} · {i.title}
+                </button>
+              ))}
+            <button onClick={() => setPalette(false)}>关闭</button>
+          </section>
+        </div>
+      )}
+      {savedViewName !== null && (
+        <div className="modal-shade">
+          <form
+            className="modal small"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void run(async () => {
+                await window.localflow.call("save_entity", {
+                  kind: "view",
+                  data: {
+                    name: savedViewName,
+                    filters: {
+                      ...filters,
+                      project_id: projectId,
+                      status,
+                      query: search,
+                      archived,
+                    },
+                    sort,
+                    group,
+                    layout: ["list", "board", "tree"].includes(view)
+                      ? view
+                      : "list",
+                  },
+                });
+                setSavedViewName(null);
+                setNotice("视图已保存");
+              });
+            }}
+          >
+            <h2>保存当前视图</h2>
+            <label>
+              视图名称
+              <input
+                autoFocus
+                required
+                aria-label="视图名称"
+                value={savedViewName}
+                onChange={(e) => setSavedViewName(e.target.value)}
+              />
+            </label>
+            <button className="primary">保存视图</button>
+            <button type="button" onClick={() => setSavedViewName(null)}>
+              取消
+            </button>
+          </form>
+        </div>
+      )}
+      {sessionForm && editor?.task && (
+        <div className="modal-shade">
+          <form
+            className="modal small"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void run(async () => {
+                await window.localflow.call("save_entity", {
+                  kind: "session",
+                  data: {
+                    issue_id: editor.task!.id,
+                    title: sessionForm.title,
+                    url: sessionForm.url,
+                    notes: "",
+                  },
+                });
+                setSessionForm(null);
+              });
+            }}
+          >
+            <h2>绑定对话</h2>
+            <label>
+              对话名称
+              <input
+                required
+                value={sessionForm.title}
+                onChange={(e) =>
+                  setSessionForm({ ...sessionForm, title: e.target.value })
+                }
+              />
+            </label>
+            <label>
+              对话链接
+              <input
+                required
+                value={sessionForm.url}
+                onChange={(e) =>
+                  setSessionForm({ ...sessionForm, url: e.target.value })
+                }
+              />
+            </label>
+            <button className="primary">保存绑定</button>
+            <button type="button" onClick={() => setSessionForm(null)}>
+              取消
+            </button>
+          </form>
+        </div>
+      )}
+      {confirmAction && (
+        <div className="modal-shade">
+          <section className="modal small" role="dialog" aria-label="操作确认">
+            <h2>{confirmAction.title}</h2>
+            <p>{confirmAction.body}</p>
+            <div className="row-actions">
+              <button onClick={() => setConfirmAction(null)}>取消</button>
+              <button
+                className="danger"
+                disabled={busy}
+                onClick={() =>
+                  void run(async () => {
+                    await confirmAction.action();
+                    setConfirmAction(null);
+                  })
+                }
+              >
+                确认操作
+              </button>
+            </div>
+            {error && <p className="error">{error}</p>}
           </section>
         </div>
       )}

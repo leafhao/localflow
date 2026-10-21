@@ -1,27 +1,52 @@
 {
   "verified_at": "2026-10-21",
-  "scope": "LocalFlow 0.1.1 Mac arm64 local trial",
+  "scope": "LocalFlow 0.2.0 Mac arm64 local trial",
   "typecheck_and_production_build": "passed",
   "core_and_mcp_tests": {
-    "total": 14,
-    "passed": 14,
+    "total": 28,
+    "passed": 28,
     "failed": 0
   },
-  "source_desktop_smoke": "0.1.0 baseline passed; 0.1.1 deletion-specific desktop smoke passed",
-  "packaged_desktop_smoke": "0.1.1 original 15 flows and deletion-specific 9 flows passed",
+  "offline_desktop_checks": {
+    "source": 21,
+    "packaged": 21,
+    "renderer_errors": 0,
+    "external_page_http_requests": 0
+  },
+  "baseline_packaged_checks": 15,
+  "project_delete_packaged_checks": 9,
+  "final_data_validation_fix_recheck": "28 core/MCP tests and 21 expanded packaged flows passed",
+  "app_asar_sha256": "92efecca9e841bc60f67b1ed38645337f5ad12ea9348fe4d7652eb025fa607e8",
+  "signing": {
+    "delivered": "Electron original ad-hoc linker signature; actual launch passed",
+    "notarized": false,
+    "local_development_signature_attempt": "AMFI runtime rejection; discarded and rebuilt; system security settings not changed"
+  },
+  "system_notification": "Native request failed with UNErrorDomain 1. Visible system banner not verified; local inbox and due checks passed.",
+  "login_launch": "UI implemented, native state read as disabled; user login settings not changed or reboot-tested",
+  "codex_client_configuration": "Added enabled global localflow stdio entry after config backup; CLI read verified; SDK verified in temp data dir; active chat reload still required",
+  "mcp_tool_count": 24,
+  "formal_user_database_used_for_tests": false,
+  "linear": "not modified",
+  "user_acceptance": "pending",
+  "known_limits": [
+    "Single local user; no Git/PR, remote collaboration, cross-device sync or mobile client",
+    "Project timeline is date planning, without resource leveling or critical path",
+    "Max attachment 50MB; image preview 10MB; full archive uncompressed 200MB",
+    "Undo is workspace-wide last change, up to 30; no redo",
+    "No DB encryption or large-scale performance guarantee",
+    "Project, milestone and settings writes remain last-save-wins"
+  ],
   "production_dependency_audit": {
     "registry": "https://registry.npmjs.org",
-    "vulnerabilities": 0,
-    "note": "Configured mirror did not provide audit API; public registry fallback succeeded. Not a security certification."
-  },
-  "app_asar_sha256": "13cefc63c033c6822520976e92cd5fe244e43729c817b9cd4957347353b3c0f3",
-  "user_acceptance": "pending",
-  "codex_client_configuration": "not modified",
-  "linear": "not modified",
-  "project_delete_checks": {
-    "source": 9,
-    "packaged": 9,
-    "recovery_tested": true,
-    "user_projects_modified": false
+    "vulnerabilities": {
+      "info": 0,
+      "low": 0,
+      "moderate": 0,
+      "high": 0,
+      "critical": 0,
+      "total": 0
+    },
+    "note": "Current production dependency audit, not a security certification."
   }
 }

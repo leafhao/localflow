@@ -46,3 +46,9 @@ renderer 禁止 Node；contextIsolation/sandbox 开启，预加载只暴露白�
 - [Plane MCP](https://developers.plane.so/dev-tools/mcp-server)、[禅道 MCP](https://www.zentao.net/book/zentaopms/mcp-2536.html)：专业现成软件可替代自建，但本项目目标是个人流程定制。
 
 版本基于 npm registry 实查，精确依赖记录于 package-lock.json，不根据网页“最新”推断本地已安装版本。
+
+## 0.2 离线扩展补充调研
+
+沿用统一 Store，不增加服务器或在线依赖。采用 react-markdown + remark-gfm 渲染 Markdown、fflate 保存完整本地归档；不启用 HTML 解析。新增数据迁移/资产哈希/归档恢复/后台通知均以实际 SQLite、Electron 和文件实验验证。
+
+一手资料：[Electron Notification](https://www.electronjs.org/docs/latest/api/notification)、[原生文件对话框](https://www.electronjs.org/docs/latest/api/dialog)、[react-markdown](https://github.com/remarkjs/react-markdown)、[fflate](https://github.com/101arrowz/fflate)、[Codex MCP](https://learn.chatgpt.com/docs/extend/mcp)。macOS 系统弹窗依赖有效签名与系统授权；Electron 显示回执和用户实际看到通知需区分。打包签名兼容性以当前机器运行结果为准，不以 codesign 静态检查代替运行验证。

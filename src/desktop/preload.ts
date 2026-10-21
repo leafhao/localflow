@@ -1,18 +1,30 @@
 import { contextBridge, ipcRenderer } from "electron";
-const allowed = new Set([
-  "state",
-  "create_project",
-  "update_project",
-  "delete_project",
-  "create_milestone",
-  "create_issue",
-  "update_issue",
-  "add_comment",
+import { operations } from "../core/model";
+const allowed = new Set<string>([
+  ...operations,
   "backup",
   "export",
   "import",
+  "copy",
+  "open_link",
+  "attach",
+  "attachment_image",
+  "reveal_attachment",
+  "export_bundle",
+  "restore_bundle",
+  "list_backups",
+  "reveal_backup",
+  "desktop_preferences",
+  "test_notification",
+  "reveal_app",
+  "pending_navigation",
 ]);
 contextBridge.exposeInMainWorld("localflow", {
+  onNavigate: (callback: (id: string) => void) => {
+    const handler = (_event: unknown, id: string) => callback(id);
+    ipcRenderer.on("localflow-navigate", handler);
+    return () => ipcRenderer.removeListener("localflow-navigate", handler);
+  },
   call: (operation: string, input: unknown = {}) => {
     if (!allowed.has(operation)) return Promise.reject(new Error("无效操作"));
     return ipcRenderer

@@ -5,16 +5,27 @@ import {
   unlinkSync,
   existsSync,
   writeFileSync,
+  readFileSync,
+  copyFileSync,
+  statSync,
 } from "node:fs";
-import { join } from "node:path";
+import { join, extname } from "node:path";
 import { homedir } from "node:os";
 import { randomUUID, createHash } from "node:crypto";
+import { zipSync, unzipSync, strToU8, strFromU8 } from "fflate";
 import { z } from "zod";
 import {
   issueInput,
   projectInput,
   milestoneInput,
   deleteProjectInput,
+  entitySchemas,
+  settingsSchema,
+  defaultSettings,
+  statuses,
+  category,
+  filterSchema,
+  matches,
   type Issue,
   type Project,
   type Milestone,
@@ -23,18 +34,44 @@ import {
   type Snapshot,
   type State,
   type Operation,
+  type Entity,
+  type EntityKind,
+  type Settings,
 } from "./model";
-
 export function defaultDataDir() {
   return (
     process.env.LOCALFLOW_DATA_DIR ||
     join(homedir(), "Library", "Application Support", "LocalFlow")
   );
 }
-const closed = (status: string) => ["done", "cancelled"].includes(status);
-const now = () => new Date().toISOString();
-const id = () => randomUUID();
+const now = () => new Date().toISOString(),
+  id = () => randomUUID(),
+  hash = (v: unknown) =>
+    createHash("sha256").update(JSON.stringify(v)).digest("hex");
 const object = z.object({}).passthrough();
+const issueExtras = [
+  "estimate",
+  "assignee_id",
+  "cycle_id",
+  "start_date",
+  "deleted_at",
+  "related_ids",
+  "duplicate_of",
+  "rank",
+];
+const projectExtras = [
+  "status",
+  "start_date",
+  "target_date",
+  "archived",
+  "lead_id",
+  "health",
+  "priority",
+];
+const today = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
 export class Store {
   readonly db: DatabaseSync;
   backupWarning: string | null = null;
@@ -44,28 +81,48 @@ export class Store {
     this.db.exec(
       "PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;",
     );
-    this.transaction(() => {
-      const version = Number(
-        (this.db.prepare("PRAGMA user_version").get() as any).user_version,
-      );
-      if (version > 1) throw new Error("数据库来自较新版本，请升级 LocalFlow");
-      this.db.exec(`
-        CREATE TABLE IF NOT EXISTS projects(id TEXT PRIMARY KEY,name TEXT NOT NULL,prefix TEXT NOT NULL UNIQUE,description TEXT NOT NULL,color TEXT NOT NULL,next_number INTEGER NOT NULL,created_at TEXT NOT NULL);
-        CREATE TABLE IF NOT EXISTS milestones(id TEXT PRIMARY KEY,project_id TEXT NOT NULL REFERENCES projects(id),name TEXT NOT NULL,due_date TEXT NOT NULL);
-        CREATE TABLE IF NOT EXISTS issues(id TEXT PRIMARY KEY,key TEXT NOT NULL UNIQUE,project_id TEXT NOT NULL REFERENCES projects(id),title TEXT NOT NULL,description TEXT NOT NULL,status TEXT NOT NULL,priority INTEGER NOT NULL,labels TEXT NOT NULL,due_date TEXT NOT NULL,parent_id TEXT REFERENCES issues(id) DEFERRABLE INITIALLY DEFERRED,milestone_id TEXT REFERENCES milestones(id),checks TEXT NOT NULL,handoff TEXT NOT NULL,archived INTEGER NOT NULL,revision INTEGER NOT NULL,created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
-        CREATE TABLE IF NOT EXISTS dependencies(issue_id TEXT REFERENCES issues(id),blocked_by TEXT REFERENCES issues(id),PRIMARY KEY(issue_id,blocked_by));
-        CREATE TABLE IF NOT EXISTS comments(id TEXT PRIMARY KEY,issue_id TEXT NOT NULL REFERENCES issues(id),body TEXT NOT NULL,author TEXT NOT NULL,created_at TEXT NOT NULL);
-        CREATE TABLE IF NOT EXISTS events(id TEXT PRIMARY KEY,issue_id TEXT REFERENCES issues(id),action TEXT NOT NULL,actor TEXT NOT NULL,created_at TEXT NOT NULL,detail TEXT NOT NULL);
-        CREATE INDEX IF NOT EXISTS issues_project ON issues(project_id);
-        CREATE INDEX IF NOT EXISTS comments_issue ON comments(issue_id);
-        PRAGMA user_version=1;
-      `);
+    const version = Number(
+      this.db.prepare("PRAGMA user_version").get()!.user_version,
+    );
+    if (version > 2) {
+      this.db.close();
+      throw new Error("数据库来自较新版本，请升级 LocalFlow");
+    }
+    if (version === 1) {
+      const dir = join(dataDir, "migrations");
+      mkdirSync(dir, { recursive: true, mode: 0o700 });
+      this.db
+        .prepare("VACUUM INTO ?")
+        .run(join(dir, `before-v2-${id()}.sqlite`));
+    }
+    this.tx(() => {
+      this.db
+        .exec(`CREATE TABLE IF NOT EXISTS projects(id TEXT PRIMARY KEY,name TEXT NOT NULL,prefix TEXT NOT NULL UNIQUE,description TEXT NOT NULL,color TEXT NOT NULL,next_number INTEGER NOT NULL,created_at TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS milestones(id TEXT PRIMARY KEY,project_id TEXT NOT NULL REFERENCES projects(id),name TEXT NOT NULL,due_date TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS issues(id TEXT PRIMARY KEY,key TEXT NOT NULL UNIQUE,project_id TEXT NOT NULL REFERENCES projects(id),title TEXT NOT NULL,description TEXT NOT NULL,status TEXT NOT NULL,priority INTEGER NOT NULL,labels TEXT NOT NULL,due_date TEXT NOT NULL,parent_id TEXT REFERENCES issues(id) DEFERRABLE INITIALLY DEFERRED,milestone_id TEXT REFERENCES milestones(id),checks TEXT NOT NULL,handoff TEXT NOT NULL,archived INTEGER NOT NULL,revision INTEGER NOT NULL,created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS dependencies(issue_id TEXT REFERENCES issues(id),blocked_by TEXT REFERENCES issues(id),PRIMARY KEY(issue_id,blocked_by));
+    CREATE TABLE IF NOT EXISTS comments(id TEXT PRIMARY KEY,issue_id TEXT NOT NULL REFERENCES issues(id),body TEXT NOT NULL,author TEXT NOT NULL,created_at TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS events(id TEXT PRIMARY KEY,issue_id TEXT REFERENCES issues(id),action TEXT NOT NULL,actor TEXT NOT NULL,created_at TEXT NOT NULL,detail TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS entities(id TEXT PRIMARY KEY,kind TEXT NOT NULL,data TEXT NOT NULL,revision INTEGER NOT NULL,created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS preferences(key TEXT PRIMARY KEY,value TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS undo_history(id INTEGER PRIMARY KEY AUTOINCREMENT,label TEXT NOT NULL,snapshot TEXT NOT NULL);
+    CREATE INDEX IF NOT EXISTS issues_project ON issues(project_id);CREATE INDEX IF NOT EXISTS comments_issue ON comments(issue_id);CREATE INDEX IF NOT EXISTS entities_kind ON entities(kind);`);
+      for (const table of ["projects", "issues"])
+        if (
+          !(this.db.prepare(`PRAGMA table_info(${table})`).all() as any[]).some(
+            (c) => c.name === "extra",
+          )
+        )
+          this.db.exec(
+            `ALTER TABLE ${table} ADD COLUMN extra TEXT NOT NULL DEFAULT '{}'`,
+          );
+      this.db.exec("PRAGMA user_version=2");
     });
   }
   close() {
     this.db.close();
   }
-  private transaction<T>(fn: () => T): T {
+  private tx<T>(fn: () => T): T {
     this.db.exec("BEGIN IMMEDIATE");
     try {
       const result = fn();
@@ -79,51 +136,108 @@ export class Store {
   private rows(table: string): any[] {
     return this.db.prepare(`SELECT * FROM ${table}`).all();
   }
-  private event(
-    issue: string | null,
-    action: string,
-    actor: string,
-    detail: unknown,
-  ) {
-    this.db
-      .prepare("INSERT INTO events VALUES(?,?,?,?,?,?)")
-      .run(id(), issue, action, actor, now(), JSON.stringify(detail));
+  private settings(): Settings {
+    return settingsSchema.parse(
+      JSON.parse(
+        (
+          this.db
+            .prepare("SELECT value FROM preferences WHERE key='settings'")
+            .get() as any
+        )?.value || "{}",
+      ),
+    );
   }
-  private project(projectId: string): Project {
-    const p = this.db
-      .prepare("SELECT * FROM projects WHERE id=?")
-      .get(projectId);
-    if (!p) throw new Error("项目不存在");
-    return p as unknown as Project;
-  }
-  private issues(): Issue[] {
-    const dependencies = this.rows("dependencies");
-    return this.rows("issues").map((r) => ({
-      ...r,
-      labels: JSON.parse(r.labels),
-      checks: JSON.parse(r.checks),
-      handoff: JSON.parse(r.handoff),
-      archived: !!r.archived,
-      blocked_by: dependencies
-        .filter((d) => d.issue_id === r.id)
-        .map((d) => d.blocked_by),
+  private entities(): Entity[] {
+    return this.rows("entities").map((e) => ({
+      ...e,
+      data: JSON.parse(e.data),
     }));
   }
+  private projects(): Project[] {
+    return this.rows("projects").map(({ extra, ...p }) => ({
+      ...p,
+      ...projectInput.parse({
+        ...JSON.parse(extra),
+        name: p.name,
+        prefix: p.prefix,
+        description: p.description,
+        color: p.color,
+      }),
+    }));
+  }
+  private project(key: string) {
+    const p = this.projects().find((p) => p.id === key);
+    if (!p) throw new Error("项目不存在");
+    return p;
+  }
+  private issues(): Issue[] {
+    const deps = this.rows("dependencies");
+    return this.rows("issues").map(({ extra, ...r }) => {
+      const { id, key, revision, created_at, updated_at, ...raw } = r;
+      return {
+        id,
+        key,
+        revision,
+        created_at,
+        updated_at,
+        ...issueInput.parse({
+          ...raw,
+          ...JSON.parse(extra),
+          labels: JSON.parse(r.labels),
+          checks: JSON.parse(r.checks),
+          handoff: JSON.parse(r.handoff),
+          archived: !!r.archived,
+          blocked_by: deps
+            .filter((d) => d.issue_id === r.id)
+            .map((d) => d.blocked_by),
+        }),
+      };
+    });
+  }
+  private snapshot(): Snapshot {
+    return {
+      format: 2,
+      projects: this.projects(),
+      issues: this.issues(),
+      milestones: this.rows("milestones"),
+      comments: this.rows("comments"),
+      events: this.db
+        .prepare("SELECT * FROM events ORDER BY created_at DESC,id DESC")
+        .all() as Event[],
+      entities: this.entities(),
+      settings: this.settings(),
+    };
+  }
+  private projectToken(s: Snapshot, p: string) {
+    const tasks = s.issues.filter((i) => i.project_id === p),
+      ids = new Set(tasks.map((i) => i.id));
+    return hash({
+      project: s.projects.find((x) => x.id === p),
+      issues: tasks,
+      milestones: s.milestones.filter((m) => m.project_id === p),
+      comments: s.comments.filter((c) => ids.has(c.issue_id)),
+      events: s.events.filter((e) => e.issue_id && ids.has(e.issue_id)),
+      entities: s.entities.filter(
+        (e) =>
+          e.data.project_id === p ||
+          ids.has(e.data.issue_id) ||
+          ids.has(e.data.owner_id),
+      ),
+    });
+  }
   state(): State {
-    // A single read transaction gives every table the same SQLite snapshot.
     this.db.exec("BEGIN");
     try {
-      const snapshot = this.snapshot();
-      const result: State = {
-        ...snapshot,
+      const s = this.snapshot();
+      const result = {
+        ...s,
         dataDir: this.dataDir,
         backupWarning: this.backupWarning,
         projectDeleteTokens: Object.fromEntries(
-          snapshot.projects.map((p) => [
-            p.id,
-            this.projectDeleteToken(snapshot, p.id),
-          ]),
+          s.projects.map((p) => [p.id, this.projectToken(s, p.id)]),
         ),
+        workspaceRevision: hash(s),
+        canUndo: !!this.db.prepare("SELECT id FROM undo_history LIMIT 1").get(),
       };
       this.db.exec("COMMIT");
       return result;
@@ -132,372 +246,292 @@ export class Store {
       throw e;
     }
   }
-  private snapshot(): Snapshot {
-    return {
-      format: 1,
-      projects: this.rows("projects") as Project[],
-      milestones: this.rows("milestones") as Milestone[],
-      issues: this.issues(),
-      comments: this.rows("comments") as Comment[],
-      events: this.db
-        .prepare("SELECT * FROM events ORDER BY created_at DESC,id DESC")
-        .all() as Event[],
-    };
+  private event(
+    issue_id: string | null,
+    action: string,
+    actor: string,
+    detail: unknown,
+  ) {
+    this.db
+      .prepare("INSERT INTO events VALUES(?,?,?,?,?,?)")
+      .run(id(), issue_id, action, actor, now(), JSON.stringify(detail));
   }
-  private projectDeleteToken(snapshot: Snapshot, projectId: string): string {
-    const sorted = <T extends { id: string }>(rows: T[]) =>
-      [...rows].sort((a, b) => a.id.localeCompare(b.id));
-    const issues = sorted(
-      snapshot.issues.filter((i) => i.project_id === projectId),
-    ).map((i) => ({ ...i, blocked_by: [...i.blocked_by].sort() }));
-    const ids = new Set(issues.map((i) => i.id));
-    const contents = {
-      project: snapshot.projects.find((p) => p.id === projectId),
-      issues,
-      milestones: sorted(
-        snapshot.milestones.filter((m) => m.project_id === projectId),
-      ),
-      comments: sorted(snapshot.comments.filter((c) => ids.has(c.issue_id))),
-      events: sorted(
-        snapshot.events.filter((e) => e.issue_id && ids.has(e.issue_id)),
-      ),
-    };
-    return createHash("sha256").update(JSON.stringify(contents)).digest("hex");
-  }
-  private validateRelations() {
-    const all = this.issues(),
-      map = new Map(all.map((i) => [i.id, i]));
-    for (const issue of all) {
-      const relatives = [
-        ...(issue.parent_id ? [issue.parent_id] : []),
-        ...issue.blocked_by,
-      ];
-      for (const target of relatives) {
-        const other = map.get(target);
-        if (!other || other.project_id !== issue.project_id)
-          throw new Error("父任务与依赖必须存在且属于同一项目");
-        if (target === issue.id) throw new Error("任务不能关联自身");
-      }
-      if (issue.milestone_id) {
-        const m = this.db
-          .prepare("SELECT * FROM milestones WHERE id=?")
-          .get(issue.milestone_id) as any;
-        if (!m || m.project_id !== issue.project_id)
-          throw new Error("里程碑必须属于同一项目");
-      }
-      if (issue.status === "done") {
-        if (issue.checks.some((c) => !c.done))
-          throw new Error(`${issue.key} 还有未通过的验收标准`);
-        if (issue.blocked_by.some((b) => !closed(map.get(b)!.status)))
-          throw new Error(`${issue.key} 仍被未完成任务阻塞`);
-        if (all.some((c) => c.parent_id === issue.id && !closed(c.status)))
-          throw new Error(`${issue.key} 还有未完成子任务`);
-      }
+  private encode(value: Record<string, any>, extras: string[]) {
+    const row = { ...value },
+      extra: Record<string, any> = {};
+    for (const k of extras) {
+      extra[k] = row[k];
+      delete row[k];
     }
-    for (const relation of ["parent", "dependency"]) {
-      const visiting = new Set<string>(),
-        visited = new Set<string>();
-      const visit = (key: string) => {
-        if (visiting.has(key))
-          throw new Error(
-            relation === "parent" ? "父子任务不能成环" : "任务依赖不能成环",
-          );
-        if (visited.has(key)) return;
-        visiting.add(key);
-        const task = map.get(key)!;
-        for (const next of relation === "parent"
-          ? task.parent_id
-            ? [task.parent_id]
-            : []
-          : task.blocked_by)
-          visit(next);
-        visiting.delete(key);
-        visited.add(key);
-      };
-      for (const task of all) visit(task.id);
-    }
-    const visiting = new Set<string>(),
-      visited = new Set<string>();
-    const visitCompletion = (key: string) => {
-      if (visiting.has(key))
-        throw new Error(
-          "完成条件成环：父任务需等待子任务，子任务不能再等待该父任务或其依赖链",
-        );
-      if (visited.has(key)) return;
-      visiting.add(key);
-      const task = map.get(key)!;
-      for (const dep of new Set([
-        ...task.blocked_by,
-        ...all.filter((i) => i.parent_id === key).map((i) => i.id),
-      ]))
-        visitCompletion(dep);
-      visiting.delete(key);
-      visited.add(key);
-    };
-    for (const task of all) visitCompletion(task.id);
+    row.extra = JSON.stringify(extra);
+    return row;
   }
-  private insertIssue(task: Issue) {
-    const { blocked_by, ...r } = task;
-    const row = {
-      ...r,
-      labels: JSON.stringify(r.labels),
-      checks: JSON.stringify(r.checks),
-      handoff: JSON.stringify(r.handoff),
-      archived: Number(r.archived),
-    };
+  private insert(table: string, row: Record<string, any>) {
     const keys = Object.keys(row);
     this.db
       .prepare(
-        `INSERT INTO issues(${keys.join(",")}) VALUES(${keys.map(() => "?").join(",")})`,
+        `INSERT INTO ${table}(${keys.join(",")}) VALUES(${keys.map(() => "?").join(",")})`,
       )
       .run(...Object.values(row));
+  }
+  private putProject(p: Project, update = false) {
+    const row = this.encode(p, projectExtras);
+    if (update) {
+      const keys = Object.keys(row).filter((k) => k !== "id");
+      this.db
+        .prepare(
+          `UPDATE projects SET ${keys.map((k) => `${k}=?`).join(",")} WHERE id=?`,
+        )
+        .run(...keys.map((k) => row[k]), p.id);
+    } else this.insert("projects", row);
+  }
+  private putIssue(task: Issue, update = false) {
+    const { blocked_by, ...rest } = task,
+      row = this.encode(
+        {
+          ...rest,
+          labels: JSON.stringify(rest.labels),
+          checks: JSON.stringify(rest.checks),
+          handoff: JSON.stringify(rest.handoff),
+          archived: Number(rest.archived),
+        },
+        issueExtras,
+      );
+    if (update) {
+      const keys = Object.keys(row).filter((k) => k !== "id");
+      this.db
+        .prepare(
+          `UPDATE issues SET ${keys.map((k) => `${k}=?`).join(",")} WHERE id=?`,
+        )
+        .run(...keys.map((k) => row[k]), task.id);
+      this.db.prepare("DELETE FROM dependencies WHERE issue_id=?").run(task.id);
+    } else this.insert("issues", row);
     for (const dep of new Set(blocked_by))
       this.db.prepare("INSERT INTO dependencies VALUES(?,?)").run(task.id, dep);
   }
-  call(operation: Operation, input: unknown = {}, actor = "用户"): unknown {
-    z.string().trim().min(1).max(100).parse(actor);
-    if (operation === "state") return this.state();
-    return this.transaction(() => {
-      const data = object.parse(input);
-      switch (operation) {
-        case "create_project": {
-          const p = projectInput.parse(input);
-          const project = { ...p, id: id(), next_number: 1, created_at: now() };
-          this.db
-            .prepare("INSERT INTO projects VALUES(?,?,?,?,?,?,?)")
-            .run(
-              project.id,
-              p.name,
-              p.prefix,
-              p.description,
-              p.color,
-              1,
-              project.created_at,
-            );
-          this.event(null, "创建项目", actor, p);
-          return project;
-        }
-        case "update_project": {
-          const projectId = z.string().parse(data.id);
-          const p = projectInput.parse(data.project);
-          const old = this.project(projectId);
-          if (p.prefix !== old.prefix)
-            throw new Error("项目编号前缀创建后不可修改");
-          this.db
-            .prepare(
-              "UPDATE projects SET name=?,description=?,color=? WHERE id=?",
-            )
-            .run(p.name, p.description, p.color, projectId);
-          this.event(null, "更新项目", actor, { id: projectId, ...p });
-          return this.project(projectId);
-        }
-        case "delete_project": {
-          const request = deleteProjectInput.parse(input);
-          const project = this.project(request.id);
-          if (request.confirm_name !== project.name)
-            throw new Error("项目名称不匹配，未执行删除");
-          const snapshot = this.snapshot();
-          if (request.token !== this.projectDeleteToken(snapshot, project.id))
-            throw new Error("项目内容已变化，请重新打开删除确认并核对后再删除");
-          const folder = join(this.dataDir, "backups");
-          mkdirSync(folder, { recursive: true, mode: 0o700 });
-          const recoveryPath = join(
-            folder,
-            `before-delete-${new Date().toISOString().replace(/[:.]/g, "-")}-${id()}.json`,
-          );
-          // Capture the complete workspace under the same writer lock as the deletion.
-          // A failed snapshot write aborts the transaction before any data is removed.
-          writeFileSync(recoveryPath, JSON.stringify(snapshot, null, 2), {
-            encoding: "utf8",
-            mode: 0o600,
-            flag: "wx",
-            flush: true,
-          });
-          const target = "SELECT id FROM issues WHERE project_id=?";
-          this.db
-            .prepare(
-              `DELETE FROM dependencies WHERE issue_id IN (${target}) OR blocked_by IN (${target})`,
-            )
-            .run(project.id, project.id);
-          this.db
-            .prepare(`DELETE FROM comments WHERE issue_id IN (${target})`)
-            .run(project.id);
-          this.db
-            .prepare(`DELETE FROM events WHERE issue_id IN (${target})`)
-            .run(project.id);
-          this.db
-            .prepare("UPDATE issues SET parent_id=NULL WHERE project_id=?")
-            .run(project.id);
-          this.db
-            .prepare("DELETE FROM issues WHERE project_id=?")
-            .run(project.id);
-          this.db
-            .prepare("DELETE FROM milestones WHERE project_id=?")
-            .run(project.id);
-          this.db.prepare("DELETE FROM projects WHERE id=?").run(project.id);
-          this.event(null, "删除项目", actor, {
-            id: project.id,
-            name: project.name,
-            prefix: project.prefix,
-            recoveryPath,
-          });
-          return { id: project.id, name: project.name, recoveryPath };
-        }
-        case "create_milestone": {
-          const m = milestoneInput.parse(input);
-          this.project(m.project_id);
-          const key = id();
-          this.db
-            .prepare("INSERT INTO milestones VALUES(?,?,?,?)")
-            .run(key, m.project_id, m.name, m.due_date);
-          this.event(null, "创建里程碑", actor, m);
-          return { ...m, id: key };
-        }
-        case "create_issue": {
-          const task = issueInput.parse(input);
-          const p = this.project(task.project_id);
-          const issue: Issue = {
-            ...task,
-            id: id(),
-            key: `${p.prefix}-${p.next_number}`,
-            revision: 1,
-            created_at: now(),
-            updated_at: now(),
-          };
-          this.db
-            .prepare("UPDATE projects SET next_number=next_number+1 WHERE id=?")
-            .run(p.id);
-          this.insertIssue(issue);
-          this.validateRelations();
-          this.event(issue.id, "创建任务", actor, issue);
-          return issue;
-        }
-        case "update_issue": {
-          const key = z.string().parse(data.id),
-            revision = z.number().int().positive().parse(data.revision);
-          const old = this.issues().find((i) => i.id === key || i.key === key);
-          if (!old) throw new Error("任务不存在");
-          if (old.revision !== revision)
-            throw new Error(
-              "版本冲突：任务已被其他窗口或 AI 更新，请重新加载后再修改",
-            );
-          const patch = issueInput.partial().parse(data.patch);
-          if (patch.project_id && patch.project_id !== old.project_id)
-            throw new Error("首版不支持跨项目移动任务");
-          const {
-            id: oldId,
-            key: oldKey,
-            revision: oldRevision,
-            created_at: created,
-            updated_at: modified,
-            ...oldInput
-          } = old;
-          const task = issueInput.parse({ ...oldInput, ...patch });
-          const updated = {
-            ...old,
-            ...task,
-            revision: old.revision + 1,
-            updated_at: now(),
-          };
-          const { blocked_by, ...r } = updated;
-          const row = {
-            ...r,
-            labels: JSON.stringify(r.labels),
-            checks: JSON.stringify(r.checks),
-            handoff: JSON.stringify(r.handoff),
-            archived: Number(r.archived),
-          };
-          const keys = Object.keys(row).filter(
-            (k) => k !== "id",
-          ) as (keyof typeof row)[];
-          this.db
-            .prepare(
-              `UPDATE issues SET ${keys.map((k) => `${k}=?`).join(",")} WHERE id=?`,
-            )
-            .run(...keys.map((k) => row[k]), old.id);
-          this.db
-            .prepare("DELETE FROM dependencies WHERE issue_id=?")
-            .run(old.id);
-          for (const dep of new Set(blocked_by))
-            this.db
-              .prepare("INSERT INTO dependencies VALUES(?,?)")
-              .run(old.id, dep);
-          this.validateRelations();
-          this.event(old.id, "更新任务", actor, {
-            revision: updated.revision,
-            patch,
-          });
-          return updated;
-        }
-        case "add_comment": {
-          const c = z
-            .object({
-              issue_id: z.string(),
-              body: z.string().trim().min(1).max(50000),
-            })
-            .strict()
-            .parse(input);
-          if (!this.issues().some((i) => i.id === c.issue_id))
-            throw new Error("任务不存在");
-          const comment = { ...c, id: id(), author: actor, created_at: now() };
-          this.db
-            .prepare("INSERT INTO comments VALUES(?,?,?,?,?)")
-            .run(comment.id, c.issue_id, c.body, actor, comment.created_at);
-          this.event(c.issue_id, "添加评论", actor, { comment_id: comment.id });
-          return comment;
-        }
-        default:
-          throw new Error("不支持的操作");
-      }
-    });
+  private issue(key: string) {
+    const t = this.issues().find((i) => i.id === key || i.key === key);
+    if (!t) throw new Error("任务不存在");
+    return t;
   }
-  async backup() {
-    const folder = join(this.dataDir, "backups");
-    mkdirSync(folder, { recursive: true, mode: 0o700 });
-    const path = join(
-      folder,
-      `localflow-${new Date().toISOString().replace(/[:.]/g, "-")}-${id().slice(0, 8)}.sqlite`,
+  private putEntity(
+    kind: EntityKind,
+    data: unknown,
+    entityId?: string,
+    revision?: number,
+  ) {
+    const old = entityId
+      ? this.entities().find((e) => e.id === entityId)
+      : undefined;
+    if (entityId && !old) throw new Error("记录不存在");
+    if (old && (old.kind !== kind || old.revision !== revision))
+      throw new Error("版本冲突：记录已更新，请重新加载");
+    const entity: Entity = {
+      id: old?.id || id(),
+      kind,
+      data: entitySchemas[kind].parse(data),
+      revision: (old?.revision || 0) + 1,
+      created_at: old?.created_at || now(),
+      updated_at: now(),
+    };
+    if (old)
+      this.db
+        .prepare(
+          "UPDATE entities SET data=?,revision=?,updated_at=? WHERE id=?",
+        )
+        .run(
+          JSON.stringify(entity.data),
+          entity.revision,
+          entity.updated_at,
+          entity.id,
+        );
+    else
+      this.insert("entities", { ...entity, data: JSON.stringify(entity.data) });
+    return entity;
+  }
+  private closed(i: Issue) {
+    return (
+      !!i.deleted_at ||
+      ["done", "cancelled"].includes(category(this.settings(), i.status))
     );
-    await backup(this.db, path);
-    return path;
   }
-  async dailyBackup() {
-    try {
-      const folder = join(this.dataDir, "backups"),
-        date = new Date(),
-        day = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-      // Local date marker is separate from UTC timestamp filenames.
-      const { writeFileSync } = await import("node:fs");
-      const marker = join(folder, `daily-${day}`);
-      if (!existsSync(marker)) {
-        await this.backup();
-        writeFileSync(marker, "ok");
+  private validate() {
+    const all = this.issues(),
+      active = all.filter((i) => !i.deleted_at),
+      map = new Map(all.map((i) => [i.id, i])),
+      settings = this.settings(),
+      entities = this.entities();
+    const workflowIds = settings.workflow.map((w) => w.id);
+    if (
+      new Set(workflowIds).size !== workflowIds.length ||
+      statuses.some(
+        (k) => !settings.workflow.some((w) => w.id === k && w.category === k),
+      )
+    )
+      throw new Error("基础工作流类别必须保留且状态编号唯一");
+    for (const p of this.projects()) {
+      if (p.start_date && p.target_date && p.start_date > p.target_date)
+        throw new Error("项目结束日期不能早于开始日期");
+      if (
+        p.lead_id &&
+        !entities.some((e) => e.kind === "member" && e.id === p.lead_id)
+      )
+        throw new Error("项目负责人不存在");
+    }
+    const children = new Map<string, string[]>();
+    for (const t of active)
+      if (t.parent_id) {
+        const ids = children.get(t.parent_id) || [];
+        ids.push(t.id);
+        children.set(t.parent_id, ids);
       }
-      const files = readdirSync(folder)
-        .filter((f) => f.endsWith(".sqlite"))
-        .sort()
-        .reverse();
-      for (const file of files.slice(14)) unlinkSync(join(folder, file));
-      for (const f of readdirSync(folder)
-        .filter((f) => f.startsWith("daily-"))
-        .sort()
-        .reverse()
-        .slice(14))
-        unlinkSync(join(folder, f));
-      this.backupWarning = null;
-    } catch (e) {
-      this.backupWarning = `自动备份失败：${(e as Error).message}`;
+    for (const t of all) {
+      if (!settings.workflow.some((w) => w.id === t.status))
+        throw new Error("任务状态不在工作流中");
+      if (t.start_date && t.due_date && t.start_date > t.due_date)
+        throw new Error("任务截止日期不能早于开始日期");
+      for (const target of [
+        ...(t.parent_id ? [t.parent_id] : []),
+        ...t.blocked_by,
+        ...t.related_ids,
+        ...(t.duplicate_of ? [t.duplicate_of] : []),
+      ]) {
+        if (!map.has(target)) throw new Error("关联任务必须存在");
+        if (target === t.id) throw new Error("任务不能关联自身");
+      }
+      if (t.parent_id && map.get(t.parent_id)!.project_id !== t.project_id)
+        throw new Error("父任务必须属于同一项目");
+      if (
+        t.milestone_id &&
+        !this.rows("milestones").some(
+          (m) => m.id === t.milestone_id && m.project_id === t.project_id,
+        )
+      )
+        throw new Error("里程碑必须属于同一项目");
+      if (
+        t.assignee_id &&
+        !entities.some((e) => e.id === t.assignee_id && e.kind === "member")
+      )
+        throw new Error("任务负责人不存在");
+      if (
+        t.cycle_id &&
+        !entities.some(
+          (e) =>
+            e.id === t.cycle_id &&
+            e.kind === "cycle" &&
+            e.data.project_id === t.project_id,
+        )
+      )
+        throw new Error("迭代必须属于同一项目");
+      if (t.deleted_at) continue;
+      if (t.parent_id && map.get(t.parent_id)!.deleted_at)
+        throw new Error("请先恢复父任务");
+      if (category(settings, t.status) === "done") {
+        if (t.checks.some((c) => !c.done))
+          throw new Error(`${t.key} 还有未通过的验收标准`);
+        if (t.blocked_by.some((k) => !this.closed(map.get(k)!)))
+          throw new Error(`${t.key} 仍被未完成任务阻塞`);
+        if ((children.get(t.id) || []).some((k) => !this.closed(map.get(k)!)))
+          throw new Error(`${t.key} 还有未完成子任务`);
+      }
+    }
+    const cycleCheck = (edges: (t: Issue) => string[], message: string) => {
+      const visiting = new Set<string>(),
+        visited = new Set<string>();
+      const visit = (k: string) => {
+        if (visiting.has(k)) throw new Error(message);
+        if (visited.has(k)) return;
+        visiting.add(k);
+        for (const next of edges(map.get(k)!)) if (map.has(next)) visit(next);
+        visiting.delete(k);
+        visited.add(k);
+      };
+      for (const t of active) visit(t.id);
+    };
+    cycleCheck((t) => (t.parent_id ? [t.parent_id] : []), "父子任务不能成环");
+    cycleCheck(
+      (t) => t.blocked_by.filter((k) => !map.get(k)!.deleted_at),
+      "任务依赖不能成环",
+    );
+    cycleCheck(
+      (t) => [
+        ...t.blocked_by.filter((k) => !map.get(k)!.deleted_at),
+        ...(children.get(t.id) || []),
+      ],
+      "完成条件成环：父任务需等待子任务，子任务不能再等待该父任务或其依赖链",
+    );
+    cycleCheck(
+      (t) => (t.duplicate_of ? [t.duplicate_of] : []),
+      "重复任务关系不能成环",
+    );
+    if (
+      entities.filter((e) => e.kind === "time_entry" && !e.data.ended_at)
+        .length > 1
+    )
+      throw new Error("已有正在运行的计时，请先停止当前计时");
+    for (const e of entities) {
+      const d = e.data;
+      if (e.kind === "time_entry") {
+        if (!map.has(d.issue_id)) throw new Error("工时关联的任务不存在");
+        if (d.ended_at && Date.parse(d.ended_at) < Date.parse(d.started_at))
+          throw new Error("计时结束不能早于开始");
+      }
+      if (d.project_id) this.project(d.project_id);
+      if (
+        e.kind === "cycle" &&
+        (!d.start_date || !d.end_date || d.start_date > d.end_date)
+      )
+        throw new Error("迭代日期范围无效");
+      if (e.kind === "rule") {
+        for (const status of [d.when_status, d.set_status])
+          if (status && !settings.workflow.some((w) => w.id === status))
+            throw new Error("规则引用的状态不存在，请先修改规则");
+        if (
+          d.set_assignee &&
+          !entities.some((x) => x.kind === "member" && x.id === d.set_assignee)
+        )
+          throw new Error("规则引用的负责人不存在");
+      }
+      if (
+        e.kind === "template" &&
+        d.issue.status &&
+        !settings.workflow.some((w) => w.id === d.issue.status)
+      )
+        throw new Error("模板引用的状态不存在，请先修改模板");
+      if (e.kind === "initiative") {
+        for (const p of d.project_ids) this.project(p);
+        if (d.start_date && d.target_date && d.start_date > d.target_date)
+          throw new Error("项目组合日期范围无效");
+      }
+      if (
+        (e.kind === "session" || e.kind === "notification") &&
+        d.issue_id &&
+        !map.has(d.issue_id)
+      )
+        throw new Error("记录关联的任务不存在");
+      if (
+        e.kind === "attachment" &&
+        !(
+          (d.owner_type === "issue" && map.has(d.owner_id)) ||
+          (d.owner_type === "document" &&
+            entities.some((x) => x.id === d.owner_id && x.kind === "document"))
+        )
+      )
+        throw new Error("附件所属记录不存在");
     }
   }
-  export(): Snapshot {
-    const { dataDir, backupWarning, projectDeleteTokens, ...snapshot } =
-      this.state();
-    return snapshot;
-  }
-  import(raw: unknown) {
-    const snapshot = z
+  private normalize(raw: unknown): Snapshot {
+    const entitySchema = z.object({
+      id: z.string(),
+      kind: z.enum(Object.keys(entitySchemas) as [EntityKind, ...EntityKind[]]),
+      data: z.unknown(),
+      revision: z.number().int().positive(),
+      created_at: z.string(),
+      updated_at: z.string(),
+    });
+    const s = z
       .object({
-        format: z.literal(1),
+        format: z.union([z.literal(1), z.literal(2)]),
         projects: z.array(
           projectInput.extend({
             id: z.string(),
@@ -531,9 +565,9 @@ export class Store {
             action: z.string(),
             actor: z.string(),
             created_at: z.string(),
-            detail: z.string().refine((value) => {
+            detail: z.string().refine((v) => {
               try {
-                JSON.parse(value);
+                JSON.parse(v);
                 return true;
               } catch {
                 return false;
@@ -541,58 +575,979 @@ export class Store {
             }, "活动详情必须为 JSON"),
           }),
         ),
+        entities: z.array(entitySchema).default([]),
+        settings: settingsSchema.default({}),
       })
       .strict()
       .parse(raw);
-    this.transaction(() => {
-      if (this.rows("projects").length)
-        throw new Error("为避免覆盖数据，仅允许导入空数据库");
-      for (const p of snapshot.projects)
-        this.db
-          .prepare("INSERT INTO projects VALUES(?,?,?,?,?,?,?)")
-          .run(
-            p.id,
-            p.name,
-            p.prefix,
-            p.description,
-            p.color,
-            p.next_number,
-            p.created_at,
-          );
-      for (const m of snapshot.milestones)
-        this.db
-          .prepare("INSERT INTO milestones VALUES(?,?,?,?)")
-          .run(m.id, m.project_id, m.name, m.due_date);
-      // Deferred foreign keys permit arbitrary parent/dependency ordering in a snapshot.
-      this.db.exec("PRAGMA defer_foreign_keys=ON");
-      for (const t of snapshot.issues) this.insertIssue(t);
-      for (const c of snapshot.comments)
-        this.db
-          .prepare("INSERT INTO comments VALUES(?,?,?,?,?)")
-          .run(c.id, c.issue_id, c.body, c.author, c.created_at);
-      for (const e of snapshot.events)
-        this.db
-          .prepare("INSERT INTO events VALUES(?,?,?,?,?,?)")
-          .run(e.id, e.issue_id, e.action, e.actor, e.created_at, e.detail);
-      this.validateRelations();
-      for (const p of snapshot.projects) {
-        const nums = snapshot.issues
-          .filter((i) => i.project_id === p.id)
-          .map((i) => {
-            if (
-              !i.key.startsWith(p.prefix + "-") ||
-              !/^\d+$/.test(i.key.slice(p.prefix.length + 1))
-            )
-              throw new Error("任务编号格式无效");
-            return Number(i.key.slice(p.prefix.length + 1));
-          });
+    return {
+      ...s,
+      format: 2,
+      entities: s.entities.map((e) => ({
+        ...e,
+        data: entitySchemas[e.kind].parse(e.data),
+      })),
+    };
+  }
+  private load(s: Snapshot) {
+    this.db.exec("PRAGMA defer_foreign_keys=ON");
+    for (const table of [
+      "dependencies",
+      "comments",
+      "events",
+      "issues",
+      "milestones",
+      "projects",
+      "entities",
+      "preferences",
+    ])
+      this.db.exec(`DELETE FROM ${table}`);
+    for (const p of s.projects) this.putProject(p);
+    for (const m of s.milestones) this.insert("milestones", m);
+    for (const i of s.issues) this.putIssue(i);
+    for (const c of s.comments) this.insert("comments", c);
+    for (const e of s.events) this.insert("events", e);
+    for (const e of s.entities)
+      this.insert("entities", { ...e, data: JSON.stringify(e.data) });
+    this.db
+      .prepare("INSERT INTO preferences VALUES('settings',?)")
+      .run(JSON.stringify(s.settings));
+    this.validate();
+    for (const p of s.projects)
+      for (const t of s.issues.filter((i) => i.project_id === p.id)) {
+        const number = Number(t.key.slice(p.prefix.length + 1));
         if (
-          nums.some((n) => !Number.isSafeInteger(n) || n < 1) ||
-          nums.some((n) => n >= p.next_number)
+          !t.key.startsWith(p.prefix + "-") ||
+          !/^\d+$/.test(t.key.slice(p.prefix.length + 1)) ||
+          !Number.isSafeInteger(number) ||
+          number < 1 ||
+          number >= p.next_number
         )
-          throw new Error("项目编号计数器无效");
+          throw new Error("项目编号计数器或任务编号格式无效");
       }
+  }
+  private remember(label: string, s: Snapshot) {
+    this.db
+      .prepare("INSERT INTO undo_history(label,snapshot) VALUES(?,?)")
+      .run(label, JSON.stringify(s));
+    this.db.exec(
+      "DELETE FROM undo_history WHERE id NOT IN (SELECT id FROM undo_history ORDER BY id DESC LIMIT 30)",
+    );
+  }
+  private patchIssue(old: Issue, patch: unknown, actor: string) {
+    const p = issueInput.partial().parse(patch),
+      {
+        id: _,
+        key: __,
+        revision: ___,
+        created_at: ____,
+        updated_at: _____,
+        ...input
+      } = old;
+    if (p.project_id && p.project_id !== old.project_id)
+      throw new Error("跨项目移动请使用移动操作");
+    const updated = {
+      ...old,
+      ...issueInput.parse({ ...input, ...p }),
+      revision: old.revision + 1,
+      updated_at: now(),
+    };
+    this.putIssue(updated, true);
+    this.event(old.id, "更新任务", actor, {
+      revision: updated.revision,
+      patch: p,
+    });
+    return updated;
+  }
+  private applyRules(task: Issue, trigger: string, actor: string) {
+    let result = task;
+    for (const rule of this.entities().filter(
+      (e) => e.kind === "rule" && e.data.enabled && e.data.event === trigger,
+    )) {
+      const d = rule.data;
+      if (
+        (d.project_id && d.project_id !== result.project_id) ||
+        (d.when_status && d.when_status !== result.status) ||
+        (d.when_label && !result.labels.includes(d.when_label))
+      )
+        continue;
+      const patch: any = {};
+      if (d.set_status) patch.status = d.set_status;
+      if (d.set_priority >= 0) patch.priority = d.set_priority;
+      if (d.set_assignee)
+        patch.assignee_id = d.set_assignee === "none" ? null : d.set_assignee;
+      if (d.add_label)
+        patch.labels = [...new Set([...result.labels, d.add_label])];
+      if (Object.keys(patch).length)
+        result = this.patchIssue(result, patch, `规则：${d.name}`);
+      if (d.notify)
+        this.notify(
+          `规则「${d.name}」已触发`,
+          result.title,
+          result.id,
+          `${rule.id}:${result.id}:${trigger}:${trigger === "issue_overdue" ? today() : task.revision}`,
+        );
+    }
+    return result;
+  }
+  private notify(
+    title: string,
+    body: string,
+    issue_id: string | null,
+    dedupe: string,
+  ) {
+    if (
+      this.entities().some(
+        (e) => e.kind === "notification" && e.data.dedupe === dedupe,
+      )
+    )
+      return;
+    return this.putEntity("notification", {
+      title,
+      body,
+      issue_id,
+      read: false,
+      dedupe,
+    });
+  }
+  call(operation: Operation, input: unknown = {}, actor = "用户"): any {
+    z.string().trim().min(1).max(100).parse(actor);
+    if (operation === "state") return this.state();
+    if (operation === "get_issue") {
+      const d = object.parse(input),
+        s = this.state(),
+        t = s.issues.find((i) => i.id === d.id || i.key === d.id);
+      if (!t) throw new Error("任务不存在");
+      return {
+        issue: t,
+        project: s.projects.find((p) => p.id === t.project_id),
+        comments: s.comments.filter((c) => c.issue_id === t.id),
+        events: s.events.filter((e) => e.issue_id === t.id),
+        entities: s.entities.filter(
+          (e) => e.data.issue_id === t.id || e.data.owner_id === t.id,
+        ),
+      };
+    }
+    if (operation === "query_issues") {
+      const d = z
+          .object({
+            filters: filterSchema.default({}),
+            offset: z.number().int().nonnegative().default(0),
+            limit: z.number().int().min(1).max(100).default(50),
+          })
+          .parse(input),
+        all = this.state().issues.filter((i) => matches(i, d.filters, today()));
+      return {
+        total: all.length,
+        items: all.slice(d.offset, d.offset + d.limit),
+      };
+    }
+    return this.tx(() => {
+      const d = object.parse(input),
+        before = this.snapshot();
+      let result: any;
+      switch (operation) {
+        case "create_project": {
+          const p = projectInput.parse(input);
+          result = { ...p, id: id(), next_number: 1, created_at: now() };
+          this.putProject(result);
+          this.event(null, "创建项目", actor, result);
+          break;
+        }
+        case "update_project": {
+          const old = this.project(z.string().parse(d.id)),
+            p = projectInput.parse(d.project);
+          if (p.prefix !== old.prefix)
+            throw new Error("项目编号前缀创建后不可修改");
+          result = { ...old, ...p };
+          this.putProject(result, true);
+          this.event(null, "更新项目", actor, result);
+          break;
+        }
+        case "delete_project": {
+          const request = deleteProjectInput.parse(input),
+            p = this.project(request.id);
+          if (request.confirm_name !== p.name)
+            throw new Error("项目名称不匹配，未执行删除");
+          if (request.token !== this.projectToken(before, p.id))
+            throw new Error("项目内容已变化，请重新打开删除确认并核对后再删除");
+          const folder = join(this.dataDir, "backups");
+          mkdirSync(folder, { recursive: true, mode: 0o700 });
+          const recoveryPath = join(folder, `before-delete-${id()}.json`);
+          writeFileSync(recoveryPath, JSON.stringify(before, null, 2), {
+            mode: 0o600,
+            flag: "wx",
+            flush: true,
+          });
+          const ids = new Set(
+            before.issues.filter((i) => i.project_id === p.id).map((i) => i.id),
+          );
+          const documentIds = new Set(
+            before.entities
+              .filter(
+                (e) => e.kind === "document" && e.data.project_id === p.id,
+              )
+              .map((e) => e.id),
+          );
+          const snapshot = {
+            ...before,
+            projects: before.projects.filter((x) => x.id !== p.id),
+            milestones: before.milestones.filter((x) => x.project_id !== p.id),
+            issues: before.issues
+              .filter((x) => !ids.has(x.id))
+              .map((x) => ({
+                ...x,
+                blocked_by: x.blocked_by.filter((k) => !ids.has(k)),
+                related_ids: x.related_ids.filter((k) => !ids.has(k)),
+                duplicate_of:
+                  x.duplicate_of && ids.has(x.duplicate_of)
+                    ? null
+                    : x.duplicate_of,
+              })),
+            comments: before.comments.filter((x) => !ids.has(x.issue_id)),
+            events: before.events.filter(
+              (x) => !x.issue_id || !ids.has(x.issue_id),
+            ),
+            entities: before.entities
+              .filter(
+                (e) =>
+                  e.data.project_id !== p.id &&
+                  !ids.has(e.data.issue_id) &&
+                  !ids.has(e.data.owner_id) &&
+                  !documentIds.has(e.data.owner_id),
+              )
+              .map((e) =>
+                e.kind === "initiative"
+                  ? {
+                      ...e,
+                      data: {
+                        ...e.data,
+                        project_ids: e.data.project_ids.filter(
+                          (k: string) => k !== p.id,
+                        ),
+                      },
+                    }
+                  : e,
+              ),
+          };
+          this.load(snapshot);
+          this.event(null, "删除项目", actor, {
+            id: p.id,
+            name: p.name,
+            recoveryPath,
+          });
+          result = { id: p.id, name: p.name, recoveryPath };
+          break;
+        }
+        case "create_milestone": {
+          const m = milestoneInput.parse(input);
+          this.project(m.project_id);
+          result = { ...m, id: id() };
+          this.insert("milestones", result);
+          this.event(null, "创建里程碑", actor, result);
+          break;
+        }
+        case "update_milestone": {
+          const old = this.rows("milestones").find((m) => m.id === d.id);
+          if (!old) throw new Error("里程碑不存在");
+          const m = milestoneInput.parse(d.milestone);
+          if (m.project_id !== old.project_id)
+            throw new Error("不能跨项目修改里程碑");
+          this.db
+            .prepare("UPDATE milestones SET name=?,due_date=? WHERE id=?")
+            .run(m.name, m.due_date, old.id);
+          result = { ...m, id: old.id };
+          this.event(null, "修改里程碑", actor, result);
+          break;
+        }
+        case "delete_milestone": {
+          const old = this.rows("milestones").find((m) => m.id === d.id);
+          if (!old) throw new Error("里程碑不存在");
+          for (const i of before.issues.filter(
+            (i) => i.milestone_id === old.id,
+          ))
+            this.patchIssue(i, { milestone_id: null }, actor);
+          this.db.prepare("DELETE FROM milestones WHERE id=?").run(old.id);
+          this.event(null, "删除里程碑", actor, old);
+          result = old;
+          break;
+        }
+        case "create_issue": {
+          const inputTask = issueInput.parse(input),
+            p = this.project(inputTask.project_id);
+          let t: Issue = {
+            ...inputTask,
+            id: id(),
+            key: `${p.prefix}-${p.next_number}`,
+            revision: 1,
+            created_at: now(),
+            updated_at: now(),
+          };
+          this.db
+            .prepare("UPDATE projects SET next_number=next_number+1 WHERE id=?")
+            .run(p.id);
+          this.putIssue(t);
+          this.event(t.id, "创建任务", actor, t);
+          result = this.applyRules(t, "issue_created", actor);
+          break;
+        }
+        case "update_issue": {
+          const old = this.issue(z.string().parse(d.id));
+          if (old.revision !== z.number().int().positive().parse(d.revision))
+            throw new Error(
+              "版本冲突：任务已被其他窗口或 AI 更新，请重新加载后再修改",
+            );
+          result = this.patchIssue(old, d.patch, actor);
+          if (result.status !== old.status)
+            result = this.applyRules(result, "issue_status_changed", actor);
+          break;
+        }
+        case "reorder_issues": {
+          const entries = z
+            .array(
+              z.object({
+                id: z.string(),
+                revision: z.number().int().positive(),
+                rank: z.number().finite(),
+              }),
+            )
+            .min(1)
+            .max(500)
+            .parse(d.issues);
+          result = entries.map((entry) => {
+            const old = this.issue(entry.id);
+            if (old.revision !== entry.revision)
+              throw new Error("版本冲突：排序已全部回滚");
+            return this.patchIssue(old, { rank: entry.rank }, actor);
+          });
+          break;
+        }
+        case "purge_issues": {
+          if (d.token !== hash(before))
+            throw new Error("工作区已变化，请重新确认永久删除");
+          const entries = z
+              .array(
+                z.object({
+                  id: z.string(),
+                  revision: z.number().int().positive(),
+                }),
+              )
+              .min(1)
+              .max(500)
+              .parse(d.issues),
+            ids = new Set(entries.map((e) => e.id));
+          for (const entry of entries) {
+            const t = this.issue(entry.id);
+            if (!t.deleted_at) throw new Error("仅允许永久删除回收站中的任务");
+            if (t.revision !== entry.revision)
+              throw new Error("版本冲突：任务已变化");
+          }
+          let count = -1;
+          while (count !== ids.size) {
+            count = ids.size;
+            for (const i of before.issues)
+              if (i.parent_id && ids.has(i.parent_id)) ids.add(i.id);
+          }
+          const folder = join(this.dataDir, "backups");
+          mkdirSync(folder, { recursive: true, mode: 0o700 });
+          const recoveryPath = join(folder, `before-purge-${id()}.json`);
+          writeFileSync(recoveryPath, JSON.stringify(before), {
+            mode: 0o600,
+            flag: "wx",
+            flush: true,
+          });
+          this.load({
+            ...before,
+            issues: before.issues
+              .filter((i) => !ids.has(i.id))
+              .map((i) => ({
+                ...i,
+                blocked_by: i.blocked_by.filter((k) => !ids.has(k)),
+                related_ids: i.related_ids.filter((k) => !ids.has(k)),
+                duplicate_of:
+                  i.duplicate_of && ids.has(i.duplicate_of)
+                    ? null
+                    : i.duplicate_of,
+              })),
+            comments: before.comments.filter((c) => !ids.has(c.issue_id)),
+            events: before.events.filter(
+              (e) => !e.issue_id || !ids.has(e.issue_id),
+            ),
+            entities: before.entities.filter(
+              (e) => !ids.has(e.data.issue_id) && !ids.has(e.data.owner_id),
+            ),
+          });
+          this.event(null, "永久删除任务", actor, {
+            ids: [...ids],
+            recoveryPath,
+          });
+          result = { recoveryPath };
+          break;
+        }
+        case "bulk_update": {
+          const entries = z
+            .array(
+              z.object({
+                id: z.string(),
+                revision: z.number().int().positive(),
+              }),
+            )
+            .min(1)
+            .max(500)
+            .parse(d.issues);
+          result = [];
+          for (const entry of entries) {
+            const old = this.issue(entry.id);
+            if (old.revision !== entry.revision)
+              throw new Error("版本冲突：批量操作已全部回滚");
+            const updated = this.patchIssue(old, d.patch, actor);
+            result.push(
+              updated.status === old.status
+                ? updated
+                : this.applyRules(updated, "issue_status_changed", actor),
+            );
+          }
+          break;
+        }
+        case "trash_issues":
+        case "restore_issues": {
+          const entries = z
+              .array(
+                z.object({
+                  id: z.string(),
+                  revision: z.number().int().positive(),
+                }),
+              )
+              .min(1)
+              .max(500)
+              .parse(d.issues),
+            selected = new Set(entries.map((e) => this.issue(e.id).id));
+          for (const entry of entries)
+            if (this.issue(entry.id).revision !== entry.revision)
+              throw new Error("版本冲突：任务已更新");
+          if (operation === "trash_issues") {
+            let count = -1;
+            while (count !== selected.size) {
+              count = selected.size;
+              for (const t of before.issues)
+                if (t.parent_id && selected.has(t.parent_id))
+                  selected.add(t.id);
+            }
+          }
+          result = [];
+          for (const t of before.issues.filter((t) => selected.has(t.id)))
+            result.push(
+              this.patchIssue(
+                t,
+                { deleted_at: operation === "trash_issues" ? now() : null },
+                actor,
+              ),
+            );
+          this.event(
+            null,
+            operation === "trash_issues" ? "移入回收站" : "恢复任务",
+            actor,
+            { ids: [...selected] },
+          );
+          break;
+        }
+        case "copy_issue": {
+          const old = this.issue(z.string().parse(d.id)),
+            p = this.project(
+              typeof d.project_id === "string" ? d.project_id : old.project_id,
+            ),
+            {
+              id: _,
+              key: __,
+              revision: ___,
+              created_at: ____,
+              updated_at: _____,
+              ...draft
+            } = old;
+          result = {
+            ...draft,
+            project_id: p.id,
+            title: `${old.title}（副本）`,
+            id: id(),
+            key: `${p.prefix}-${p.next_number}`,
+            revision: 1,
+            created_at: now(),
+            updated_at: now(),
+            parent_id: null,
+            milestone_id: null,
+            cycle_id: null,
+            status: "todo",
+            archived: false,
+            deleted_at: null,
+            blocked_by: [],
+            related_ids: [],
+            duplicate_of: null,
+            checks: old.checks.map((c) => ({ ...c, id: id(), done: false })),
+          };
+          this.db
+            .prepare("UPDATE projects SET next_number=next_number+1 WHERE id=?")
+            .run(p.id);
+          this.putIssue(result);
+          this.event(result.id, "复制任务", actor, {
+            source: old.key,
+            ...result,
+          });
+          break;
+        }
+        case "move_issues": {
+          const entries = z
+              .array(
+                z.object({
+                  id: z.string(),
+                  revision: z.number().int().positive(),
+                }),
+              )
+              .min(1)
+              .max(500)
+              .parse(d.issues),
+            destination = z.string().parse(d.project_id);
+          this.project(destination);
+          const selected = new Set(entries.map((e) => this.issue(e.id).id));
+          for (const e of entries)
+            if (this.issue(e.id).revision !== e.revision)
+              throw new Error("版本冲突：任务已更新");
+          let count = -1;
+          while (count !== selected.size) {
+            count = selected.size;
+            for (const t of before.issues)
+              if (t.parent_id && selected.has(t.parent_id)) selected.add(t.id);
+          }
+          result = [];
+          for (const t of before.issues.filter((t) => selected.has(t.id))) {
+            const p = this.project(destination);
+            const updated = {
+              ...t,
+              project_id: p.id,
+              key: `${p.prefix}-${p.next_number}`,
+              parent_id:
+                t.parent_id && selected.has(t.parent_id) ? t.parent_id : null,
+              milestone_id: null,
+              cycle_id: null,
+              revision: t.revision + 1,
+              updated_at: now(),
+            };
+            this.db
+              .prepare(
+                "UPDATE projects SET next_number=next_number+1 WHERE id=?",
+              )
+              .run(p.id);
+            this.putIssue(updated, true);
+            for (const e of this.entities().filter(
+              (e) => e.data.owner_id === t.id && e.kind === "attachment",
+            ))
+              this.putEntity(
+                e.kind,
+                { ...e.data, project_id: p.id },
+                e.id,
+                e.revision,
+              );
+            this.event(t.id, "移动任务", actor, {
+              from: t.key,
+              to: updated.key,
+            });
+            result.push(updated);
+          }
+          break;
+        }
+        case "add_comment": {
+          const c = z
+            .object({
+              issue_id: z.string(),
+              body: z.string().trim().min(1).max(50000),
+            })
+            .strict()
+            .parse(input);
+          this.issue(c.issue_id);
+          result = { ...c, id: id(), author: actor, created_at: now() };
+          this.insert("comments", result);
+          this.event(c.issue_id, "添加评论", actor, { comment_id: result.id });
+          break;
+        }
+        case "edit_comment": {
+          const c = this.rows("comments").find((c) => c.id === d.id);
+          if (!c) throw new Error("评论不存在");
+          if (c.body !== d.previous_body)
+            throw new Error("版本冲突：评论已更新");
+          const body = z.string().trim().min(1).max(50000).parse(d.body);
+          this.db
+            .prepare("UPDATE comments SET body=? WHERE id=?")
+            .run(body, c.id);
+          this.event(c.issue_id, "编辑评论", actor, {
+            id: c.id,
+            before: c.body,
+            body,
+          });
+          result = { ...c, body };
+          break;
+        }
+        case "save_entity": {
+          const kind = z
+            .enum(Object.keys(entitySchemas) as [EntityKind, ...EntityKind[]])
+            .parse(d.kind);
+          if (kind === "attachment")
+            throw new Error("附件请使用文件选择入口导入");
+          result = this.putEntity(
+            kind,
+            d.data,
+            d.id as string | undefined,
+            d.revision as number | undefined,
+          );
+          if (kind === "document")
+            for (const attachment of this.entities().filter(
+              (e) =>
+                e.kind === "attachment" &&
+                e.data.owner_type === "document" &&
+                e.data.owner_id === result.id,
+            ))
+              if (attachment.data.project_id !== result.data.project_id)
+                this.putEntity(
+                  "attachment",
+                  { ...attachment.data, project_id: result.data.project_id },
+                  attachment.id,
+                  attachment.revision,
+                );
+          this.event(null, "保存记录", actor, { kind, id: result.id });
+          break;
+        }
+        case "delete_entity": {
+          const e = this.entities().find((e) => e.id === d.id);
+          if (!e) throw new Error("记录不存在");
+          if (e.revision !== d.revision)
+            throw new Error("版本冲突：记录已更新");
+          if (e.kind === "document")
+            for (const a of this.entities().filter(
+              (x) => x.kind === "attachment" && x.data.owner_id === e.id,
+            ))
+              this.db.prepare("DELETE FROM entities WHERE id=?").run(a.id);
+          if (e.kind === "member") {
+            for (const rule of before.entities.filter(
+              (x) => x.kind === "rule" && x.data.set_assignee === e.id,
+            ))
+              this.putEntity(
+                "rule",
+                { ...rule.data, set_assignee: "" },
+                rule.id,
+                rule.revision,
+              );
+            for (const i of before.issues.filter((i) => i.assignee_id === e.id))
+              this.patchIssue(i, { assignee_id: null }, actor);
+            for (const p of before.projects.filter((p) => p.lead_id === e.id))
+              this.putProject({ ...p, lead_id: null }, true);
+          }
+          if (e.kind === "cycle")
+            for (const i of before.issues.filter((i) => i.cycle_id === e.id))
+              this.patchIssue(i, { cycle_id: null }, actor);
+          this.db.prepare("DELETE FROM entities WHERE id=?").run(e.id);
+          this.event(null, "删除记录", actor, { id: e.id, kind: e.kind });
+          result = e;
+          break;
+        }
+        case "update_settings": {
+          const settings = settingsSchema.parse(d.settings),
+            ids = settings.workflow.map((w) => w.id);
+          if (
+            new Set(ids).size !== ids.length ||
+            statuses.some(
+              (k) =>
+                !settings.workflow.some((w) => w.id === k && w.category === k),
+            )
+          )
+            throw new Error("基础工作流类别必须保留且状态编号唯一");
+          this.db
+            .prepare(
+              "INSERT INTO preferences VALUES('settings',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            )
+            .run(JSON.stringify(settings));
+          this.event(null, "更新工作流与设置", actor, settings);
+          result = settings;
+          break;
+        }
+        case "undo": {
+          if (d.token !== hash(before))
+            throw new Error("工作区已变化，请刷新后再撤销");
+          const entry = this.db
+            .prepare("SELECT * FROM undo_history ORDER BY id DESC LIMIT 1")
+            .get() as any;
+          if (!entry) throw new Error("没有可撤销操作");
+          this.load(this.normalize(JSON.parse(entry.snapshot)));
+          this.db.prepare("DELETE FROM undo_history WHERE id=?").run(entry.id);
+          this.event(null, "撤销操作", actor, { label: entry.label });
+          return { label: entry.label };
+        }
+        case "restore_snapshot": {
+          if (d.token !== hash(before))
+            throw new Error("工作区已变化，请重新确认恢复");
+          this.load(this.normalize(d.snapshot));
+          this.event(null, "恢复工作区", actor, {});
+          result = { restored: true };
+          break;
+        }
+        case "tick": {
+          const day = z
+            .string()
+            .regex(/^\d{4}-\d{2}-\d{2}$/)
+            .parse(d.today || today());
+          const created: Entity[] = [];
+          for (const t of before.issues.filter(
+            (i) =>
+              !i.deleted_at &&
+              !i.archived &&
+              !this.closed(i) &&
+              !!i.due_date &&
+              i.due_date <= day,
+          )) {
+            const n = this.notify(
+              t.due_date < day ? "任务已逾期" : "任务今天到期",
+              `${t.key} · ${t.title}`,
+              t.id,
+              `due:${t.id}:${day}`,
+            );
+            if (n) created.push(n);
+            if (
+              t.due_date < day &&
+              !before.entities.some(
+                (e) =>
+                  e.kind === "notification" &&
+                  e.data.dedupe === `rules-due:${t.id}:${day}`,
+              )
+            ) {
+              this.applyRules(t, "issue_overdue", actor);
+              this.notify(
+                "已检查逾期规则",
+                t.key,
+                t.id,
+                `rules-due:${t.id}:${day}`,
+              );
+            }
+          }
+          result = created;
+          break;
+        }
+        default:
+          throw new Error("不支持的操作");
+      }
+      this.validate();
+      const after = this.snapshot();
+      if (hash(before) !== hash(after)) this.remember(operation, before);
+      return result;
+    });
+  }
+  export(): Snapshot {
+    const {
+      dataDir,
+      backupWarning,
+      projectDeleteTokens,
+      workspaceRevision,
+      canUndo,
+      ...s
+    } = this.state();
+    return s;
+  }
+  import(raw: unknown) {
+    const s = this.normalize(raw);
+    this.tx(() => {
+      if (this.rows("projects").length || this.rows("events").length)
+        throw new Error("为避免覆盖数据，仅允许导入空数据库");
+      this.load(s);
     });
     return this.state();
+  }
+  async backup() {
+    const dir = join(this.dataDir, "backups");
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const path = join(
+      dir,
+      `localflow-${now().replace(/[:.]/g, "-")}-${id().slice(0, 8)}.sqlite`,
+    );
+    await backup(this.db, path);
+    return path;
+  }
+  async dailyBackup() {
+    try {
+      const dir = join(this.dataDir, "backups"),
+        marker = join(dir, `daily-${today()}`);
+      if (!existsSync(marker)) {
+        await this.backup();
+        writeFileSync(marker, "ok");
+      }
+      for (const f of readdirSync(dir)
+        .filter((f) => f.endsWith(".sqlite"))
+        .sort()
+        .reverse()
+        .slice(14))
+        unlinkSync(join(dir, f));
+      for (const f of readdirSync(dir)
+        .filter((f) => f.startsWith("daily-"))
+        .sort()
+        .reverse()
+        .slice(14))
+        unlinkSync(join(dir, f));
+      this.backupWarning = null;
+    } catch (e) {
+      this.backupWarning = `自动备份失败：${(e as Error).message}`;
+    }
+  }
+  addAttachment(
+    source: string,
+    owner_type: "issue" | "document",
+    owner_id: string,
+  ) {
+    if (statSync(source).size > 50 * 1024 * 1024)
+      throw new Error("单个附件不能超过 50MB");
+    const data = readFileSync(source),
+      sha256 = createHash("sha256").update(data).digest("hex"),
+      folder = join(this.dataDir, "assets");
+    mkdirSync(folder, { recursive: true, mode: 0o700 });
+    if (!existsSync(join(folder, sha256)))
+      writeFileSync(join(folder, sha256), data, { mode: 0o600, flag: "wx" });
+    const ext = extname(source).toLowerCase(),
+      mime: Record<string, string> = {
+        ".png": "image/png",
+        ".jpg": "image/jpeg",
+        ".jpeg": "image/jpeg",
+        ".gif": "image/gif",
+        ".webp": "image/webp",
+        ".pdf": "application/pdf",
+      };
+    return this.tx(() => {
+      const before = this.snapshot();
+      const parent =
+        owner_type === "issue"
+          ? this.issue(owner_id)
+          : this.entities().find(
+              (e) => e.id === owner_id && e.kind === "document",
+            );
+      if (!parent) throw new Error("附件所属记录不存在");
+      const project_id =
+        owner_type === "issue"
+          ? (parent as Issue).project_id
+          : (parent as Entity).data.project_id;
+      const entity = this.putEntity("attachment", {
+        name: source.split(/[\\/]/).pop()!,
+        mime: mime[ext] || "application/octet-stream",
+        size: data.length,
+        sha256,
+        owner_type,
+        owner_id,
+        project_id,
+      });
+      this.validate();
+      this.event(owner_type === "issue" ? owner_id : null, "添加附件", "用户", {
+        id: entity.id,
+        name: entity.data.name,
+      });
+      this.remember("添加附件", before);
+      return entity;
+    });
+  }
+  attachmentPath(attachmentId: string) {
+    const e = this.entities().find(
+      (e) => e.id === attachmentId && e.kind === "attachment",
+    );
+    if (!e) throw new Error("附件不存在");
+    return join(this.dataDir, "assets", e.data.sha256);
+  }
+  bundle(path: string) {
+    const snapshot = this.export(),
+      files: Record<string, Uint8Array> = {
+        "workspace.json": strToU8(JSON.stringify(snapshot)),
+      };
+    let size = files["workspace.json"].length;
+    for (const e of snapshot.entities.filter((e) => e.kind === "attachment")) {
+      const file = join(this.dataDir, "assets", e.data.sha256);
+      if (!existsSync(file)) throw new Error(`附件丢失：${e.data.name}`);
+      const data = readFileSync(file);
+      if (createHash("sha256").update(data).digest("hex") !== e.data.sha256)
+        throw new Error("附件校验失败");
+      size += data.length;
+      if (size > 200 * 1024 * 1024)
+        throw new Error("完整备份超过首版 200MB 限制，请保留数据目录副本");
+      files[`assets/${e.data.sha256}`] = data;
+    }
+    writeFileSync(path, zipSync(files, { level: 1 }), {
+      mode: 0o600,
+      flag: "wx",
+      flush: true,
+    });
+    return path;
+  }
+  async restoreFile(path: string, token: string) {
+    if (path.endsWith(".localflow")) return this.restoreBundle(path, token);
+    if (statSync(path).size > 200 * 1024 * 1024)
+      throw new Error("备份文件超过 200MB");
+    let snapshot: Snapshot;
+    if (path.endsWith(".json"))
+      snapshot = this.normalize(JSON.parse(readFileSync(path, "utf8")));
+    else if (path.endsWith(".sqlite")) {
+      const { mkdtempSync, rmSync } = await import("node:fs");
+      const { tmpdir } = await import("node:os");
+      const dir = mkdtempSync(join(tmpdir(), "localflow-restore-read-"));
+      let source: DatabaseSync | undefined, temporary: Store | undefined;
+      try {
+        source = new DatabaseSync(path, { readOnly: true });
+        await backup(source, join(dir, "localflow.sqlite"));
+        source.close();
+        source = undefined;
+        temporary = new Store(dir);
+        snapshot = temporary.export();
+      } finally {
+        source?.close();
+        temporary?.close();
+        rmSync(dir, { recursive: true, force: true });
+      }
+    } else throw new Error("请选择 LocalFlow、SQLite 或 JSON 备份");
+    for (const e of snapshot.entities.filter((e) => e.kind === "attachment")) {
+      const file = join(this.dataDir, "assets", e.data.sha256);
+      if (
+        !existsSync(file) ||
+        createHash("sha256").update(readFileSync(file)).digest("hex") !==
+          e.data.sha256
+      )
+        throw new Error("此备份的附件不在当前工作区，请使用包含附件的完整备份");
+    }
+    return this.call("restore_snapshot", { snapshot, token });
+  }
+  restoreBundle(path: string, token: string) {
+    if (statSync(path).size > 200 * 1024 * 1024)
+      throw new Error("备份文件过大");
+    let size = 0;
+    const files = unzipSync(readFileSync(path), {
+      filter: (f) => {
+        if (
+          f.name !== "workspace.json" &&
+          !/^assets\/[a-f0-9]{64}$/.test(f.name)
+        )
+          throw new Error("备份包含无效路径");
+        size += f.originalSize;
+        if (size > 200 * 1024 * 1024) throw new Error("解压数据超过 200MB");
+        return true;
+      },
+    });
+    if (!files["workspace.json"]) throw new Error("缺少工作区清单");
+    const snapshot = this.normalize(
+      JSON.parse(strFromU8(files["workspace.json"])),
+    );
+    const folder = join(this.dataDir, "assets");
+    mkdirSync(folder, { recursive: true, mode: 0o700 });
+    for (const e of snapshot.entities.filter((e) => e.kind === "attachment")) {
+      const data = files[`assets/${e.data.sha256}`];
+      if (
+        !data ||
+        data.length !== e.data.size ||
+        createHash("sha256").update(data).digest("hex") !== e.data.sha256
+      )
+        throw new Error("备份附件校验失败");
+      if (!existsSync(join(folder, e.data.sha256)))
+        writeFileSync(join(folder, e.data.sha256), data, {
+          mode: 0o600,
+          flag: "wx",
+        });
+    }
+    return this.call("restore_snapshot", { snapshot, token });
   }
 }

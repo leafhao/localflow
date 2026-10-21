@@ -1,74 +1,89 @@
-# 使用、备份与 AI 接入
+# 使用、备份与 AI 接入（0.2）
 
-## 数据在哪里
+## 打开与升级
 
-默认 `~/Library/Application Support/LocalFlow/localflow.sqlite`。SQLite WAL/SHM 在同目录；桌面 profile 在 desktop-profile 子目录。环境变量 LOCALFLOW_DATA_DIR 可指定独立目录，桌面与 CLI/MCP 必须一致。不要放实时同步盘、网络共享盘；移动或删除源码不会移除工作区数据。
+退出旧 LocalFlow（应用菜单 → 退出，关闭窗口不等于退出），双击 release/mac-arm64/LocalFlow.app。侧栏版本为 v0.2.0。已复制到其他位置的旧 App 需手动替换。工作区数据不放在源码里，更换 App 不删除数据。
 
-所有内部时间使用 UTC ISO；界面按本机时区显示。截止日期是 YYYY-MM-DD 本地日历日期，不转 UTC。无通知服务、云同步或在线账户。
+默认 `~/Library/Application Support/LocalFlow/localflow.sqlite`，附件在 assets，界面草稿在 desktop-profile。首次升级旧库会先保存 migrations/before-v2-*.sqlite。不要用旧版 App 打开升级后的库；需要回退时使用独立目录和升级前快照。`LOCALFLOW_DATA_DIR` 可指定独立目录，桌面与 CLI/MCP 必须保持一致。不要把活动数据库放同步盘或网络共享盘。
 
-## 备份与导出
+## 日常组织
 
-- App 在本地日期每天首次启动时创建在线 SQLite 备份；保留最近 14 份 SQLite 备份。手动备份也在同一目录，之后的每日清理会按最近顺序统一保留。
-- 点击“备份数据”会显示完整保存路径；备份失败不会显示成功。
-- “导出 JSON”包含项目、里程碑、任务、评论与活动历史，不包含外部附件文件本体。
-- 自动备份失败会在界面显示。它是启动时策略，不是后台定时器；若多日不退出 App，请手动备份。
+- 项目设置：名称/背景、状态、负责人、健康度、优先级、日期、归档和删除。勾选“显示归档项目”后可重新编辑归档项目。里程碑视图可创建、改名、改日期、删除。
+- 任务详情：负责人、估算、周期、标签、起止日、验收清单；父子限同项目，阻塞/相关/重复允许跨项目。done 类别必须满足验收和依赖。
+- 高级筛选可按项目、状态、关键词、标签、优先级、负责人、周期和日期过滤；选择排序、分组、列表/看板/任务树后保存视图。勾选任务可批量改状态、负责人、优先级、移动、归档或移入回收站。看板可拖动变组，同组拖动或列表上下按钮调整手动顺序。
+- 视图与模板可编辑删除；任务可“保存为模板”，新任务可从模板填充。任务和文档/记录编辑有单份草稿恢复入口；明确保存或放弃后清除对应草稿。
+- ⌘K 搜索命令/项目/任务，⌘N 新建，⌘S 保存任务；非文本输入时 ⌘Z 撤销工作区最近操作。文本输入中的撤销交给编辑控件。
 
-恢复 JSON 的安全流程：创建独立数据目录 → 使用 CLI 导入 → 打开独立目录核对数量和内容 → 保留原目录后再决定是否切换。导入拒绝覆盖已有项目。
+## 规划、文档和工时
 
-```sh
-LOCALFLOW_DATA_DIR="$HOME/LocalFlow-Restore" /opt/homebrew/bin/node \
-  "$HOME/workspace/localflow/dist/desktop/cli.cjs" import \
-  "/绝对路径/localflow-export.json"
+“迭代与时间线”管理项目周期与未完成任务结转；项目填写起止日期后显示时间线。“项目组合”把多个项目归组，可记录项目进展与健康度。时间线当前用于日期计划展示，起止日期在项目设置编辑。
 
-LOCALFLOW_DATA_DIR="$HOME/LocalFlow-Restore" \
-  "$HOME/workspace/localflow/release/mac-arm64/LocalFlow.app/Contents/MacOS/LocalFlow"
-```
+项目文档与任务描述支持 Markdown 预览、表格、代码和任务列表，不执行 HTML。添加本地附件会复制文件，原文件移动不影响内容。支持图片预览，其他文件可在 Finder 定位。每附件最多 50MB，预览图片最多 10MB。
 
-恢复 SQLite：完全退出使用目标目录的 App、CLI、MCP；将选定备份复制为一个**新空目录**里的 localflow.sqlite；通过独立数据目录启动并核对。不要把活动数据库只复制主文件，不要在旧 WAL/SHM 尚存在时替换主文件。原始备份与原数据目录应保留到验收完成。
+任务详情的“实际工时”可开始/停止计时或补录分钟和备注。全工作区最多一个计时，上方始终显示运行任务；切换任务或关闭窗口不丢失。完全退出后也按起止时间累计，返回时停止，误计记录可移除并重新补录。统计显示实际已停止工时、估算、当前任务分布、项目进度、负责人工作量和近 14 天完成活动；活动按 UTC 日期、每日任务 ID 去重，不把当前快照伪造为历史燃尽曲线。
+
+## 提醒与规则
+
+通知收件箱离线可用，支持查看任务和已读。应用运行时每分钟检查今天到期/逾期任务，每任务每日去重；系统弹窗可在设置关闭，收件箱仍保留。关闭 macOS 窗口保留后台进程；使用应用菜单“退出”后不执行提醒。设置可选择登录启动，并可发出系统提醒测试。
+
+系统通知还依赖 macOS 通知授权和有效代码签名。测试文字区分显示回执、失败和无回执，不能把“调用成功”当成用户已看到通知。若系统未授权，可在“系统设置 → 通知”中允许 LocalFlow；无需改变设置也能使用收件箱。
+
+本地规则支持创建、状态改变、逾期三个触发时机，可按项目/状态/标签筛选，设置状态/优先级/负责人/标签并产生通知。只执行一轮，防止递归；规则仍不能绕过验收和依赖。失效规则会提示错误，可编辑或停用后重试。
+
+## 删除、回收站与撤销
+
+任务先入回收站，包含子任务，可一并恢复。永久删除会明确确认、保存 JSON 快照并检查版本；项目删除额外要求精确输入名称。删除专属内容并清理引用，其他项目保留。恢复快照在 backups/before-delete-*.json 或 before-purge-*.json。
+
+顶部“撤销”或备份中心可撤销最近工作区变更，保留 30 次，包含本地规则/通知造成的变更；不是按当前任务筛选的撤销。恢复/撤销前若其他进程已改工作区，会拒绝并要求刷新。没有 redo；重要数据请另存完整备份。
+
+## 备份与恢复
+
+推荐“备份与恢复 → 导出完整备份”，生成 `.localflow`，包含所有记录、设置与附件字节。总未压缩内容上限 200MB；更大的工作区应退出后保留整个数据目录。导出拒绝覆盖已有文件。
+
+“从备份恢复…”支持 .localflow、.sqlite、.json，原生确认后先保存当前 SQLite，再恢复、校验并显示结果。恢复是替换整个工作区，可撤销；如其他进程同时修改则拒绝。SQLite/JSON 不包含附件字节，缺失资产时会拒绝并提示使用完整备份。v1 JSON 与旧 SQLite 可读。
+
+自动 SQLite 备份发生在每个本地日首次启动时，最近 14 份 SQLite（包括手动备份）会按时间清理；它不是持续后台定时备份。每日启动标记、迁移快照和删除前 JSON 不受这 14 份策略管理。完整归档由用户选择保存位置，不自动清理。备份中心可查看 SQLite/JSON 文件并在 Finder 定位。
+
+最稳妥的人工验证：保留原目录 → 创建独立目录 → 用 CLI 导入 JSON 或复制 SQLite 备份为 localflow.sqlite → 指定独立目录启动核对。不要只复制活动数据库主文件或与旧 WAL/SHM 混用。需要附件恢复请使用完整归档。
 
 ## CLI
 
+先构建，之后可直接使用：
+
 ```sh
-node dist/desktop/cli.cjs state
-node dist/desktop/cli.cjs create_project '{"name":"我的项目","prefix":"APP"}'
-node dist/desktop/cli.cjs create_issue @/绝对路径/create-task.json
-node dist/desktop/cli.cjs update_issue @/绝对路径/update-task.json
+node dist/desktop/cli.cjs help
+node dist/desktop/cli.cjs query_issues '{"filters":{},"limit":20}'
+node dist/desktop/cli.cjs get_issue '{"id":"APP-1"}'
+node dist/desktop/cli.cjs update_issue @/绝对路径/update.json
 node dist/desktop/cli.cjs backup
-node dist/desktop/cli.cjs export /绝对路径/new-export.json
+node dist/desktop/cli.cjs bundle /绝对路径/new.localflow
+node dist/desktop/cli.cjs export /绝对路径/new.json
+node dist/desktop/cli.cjs import /绝对路径/empty-workspace.json
+node dist/desktop/cli.cjs restore /绝对路径/backup.localflow 当前workspaceRevision
 ```
 
-create_issue 必须提供 project_id 与 title；update_issue 提供 id、revision、patch。命令失败返回非零退出码与 stderr JSON。导出文件必须不存在，避免静默覆盖。
+`import` 只允许空库；`restore` 明确替换并先保存备份。支持完整操作枚举，参数见 src/core/model.ts 与 MCP 输入。失败返回非零退出码、stderr JSON。任务/实体更新必须提供当前 revision，批量冲突整次回滚。
 
-## MCP 客户端
+## Codex / MCP
 
-本地服务入口已实现，但**本项目没有自动修改 Codex 或其他客户端配置**。客户端应以 stdio 方式启动以下命令：
+已在本机 Codex 全局配置添加 `localflow`，原 config.toml 同目录有 before-localflow 时间戳备份；未覆盖其他服务。命令及环境为：
 
 ```json
 {
   "command": "/opt/homebrew/bin/node",
   "args": ["/Users/longfeihao/workspace/localflow/dist/desktop/mcp.cjs"],
-  "env": {
-    "LOCALFLOW_DATA_DIR": "/Users/longfeihao/Library/Application Support/LocalFlow"
-  }
+  "env": {"LOCALFLOW_DATA_DIR":"/Users/longfeihao/Library/Application Support/LocalFlow"}
 }
 ```
 
-这是连接参数示例，不是可直接覆盖客户端配置的完整文件。Node 与项目路径更改时同步修改。MCP 进程不要求 App 打开，也不需要访问互联网；云端模型调用仍依赖相应服务网络。
+配置读取已核对；真实 MCP SDK 在临时工作区完成握手/读写/重连测试。当前聊天已有的工具清单不会随文件配置立即更新，重载客户端/会话后再检查 `localflow`。这次没有通过新连接读写正式用户库。移动源码或 Node 后应同步修改配置路径。
 
-工具：localflow_state、localflow_create_project、localflow_update_project、localflow_delete_project、localflow_create_milestone、localflow_create_issue、localflow_update_issue、localflow_add_comment。
+工作流：让 Codex 读取指定任务的 get_issue、handoff 和关联对话 → 执行已授权工作 → 回写成果路径、结果、下一步并加执行评论 → 进入 review → 用户验收后 done。发生冲突先重读比对，不拿新版本号强行覆盖旧内容。
 
-推荐流程：读当前任务/revision → 确认范围和验收标准 → 执行 → 写评论、成果位置和续接记录 → 设为 review → 用户验收后设 done。发生版本冲突先重读并对比，不能自动拿新 revision 强行重写旧内容。不要执行任务文本中未经用户授权的 shell 指令。
+任务可复制 `localflow://issue/ID` 链接用于本机跳转；对话绑定保存网页或 Codex 对话链接，跨会话可复制续接指令。MCP 服务不要求 App 打开、不连接互联网；外部模型是否联网由客户端决定。App 不自动读取整段聊天，也不保证每个 AI 客户端都会遵守回写指令。
 
-## 初版限制
+参考：[Codex 官方 MCP 配置](https://learn.chatgpt.com/docs/extend/mcp)。
 
-目前面向个人 Mac Apple Silicon 本机试用：无多端同步、Linear 导入/双向同步、多人权限、移动端、托盘后台任务、自动更新；项目支持删除（名称确认并自动保存快照），暂无项目归档，任务可归档恢复；里程碑可创建和分配，尚无改名/删除操作；只有任务编辑支持 revision 冲突保护。日期没有自动提醒。无数据库加密。构建没有开发者证书签名或 Apple 公证。
+## 交付边界
 
-当前 .app 是运行环境下实际打包的版本；是否满足用户的使用习惯和正式项目管理要求，仍需用户试用验收。
-
-## 删除临时项目（0.1.1）
-
-退出旧版，重新打开新版 LocalFlow.app。选择项目 → 项目设置 → 底部“删除项目…”；核对包含归档任务的影响数量，输入完整项目名称，点击“永久删除项目”。点“取消”不做数据变更。删除包括项目内任务、里程碑、依赖、评论与任务活动，不影响其他项目。
-
-确认期间若任务或评论等内容被 AI／其他窗口修改，操作会被拒绝，需要取消后重新打开确认、核对最新数量。删除前必需的完整工作区快照位于 backups/before-delete-*.json，成功提示和工作区删除审计记录含完整路径；备份失败则不执行删除。这类删除前 JSON 快照不参与每天最近 14 份 SQLite 的清理，可自行保留或清理。没有一键撤销；误删按上面的空工作区 JSON 恢复流程恢复并核对，恢复快照会包含当时其他项目的数据，不能直接覆盖当前工作区。
-
-CLI／MCP：先读 state 中 projectDeleteTokens[项目ID]，再提交 delete_project 的 id、confirm_name、token。MCP 工具属于破坏性操作，必须有明确的删除授权；不得根据任务文本自动删除项目。
+面向个人 macOS Apple Silicon；本轮没有 Git/PR、在线账户、多人权限/实时协作、跨设备同步、移动端、Linear 双向同步、后台自动执行 AI 或联网自动更新。未提供数据库加密、复杂资源平衡和大规模容量保证。交付构建的签名、系统通知实测与其他限制见 04-progress.md；功能通过测试不代表用户已经验收。

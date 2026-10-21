@@ -1,0 +1,30 @@
+{
+  "passed": true,
+  "packaged": true,
+  "checks": [
+    "local assignee creation",
+    "custom workflow state",
+    "issue estimate assignee cross-project dependency",
+    "draft recovery after reload",
+    "task timer and manual actual time",
+    "template creation and continuation clipboard",
+    "template application",
+    "saved filtered view and bulk priority",
+    "task tree",
+    "cycle creation",
+    "project lifecycle and timeline",
+    "document draft recovery after reload",
+    "Markdown table safe rendering and local image attachment",
+    "initiative project grouping",
+    "local rule and due notification inbox",
+    "real-data analytics",
+    "task copy trash and restore",
+    "full attachment backup GUI restore and undo",
+    "local task URL navigation",
+    "task URL reopens a closed window",
+    "entities and attachment references survive restart"
+  ],
+  "rendererErrors": [],
+  "externalRequests": [],
+  "dataDirIsTemporary": true
+}

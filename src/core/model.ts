@@ -15,10 +15,23 @@ export const statusNames: Record<string, string> = {
   done: "已完成",
   cancelled: "已取消",
 };
-const text = z.string().max(100000);
+const text = z.string().max(200000),
+  key = z.string().min(1),
+  nullableKey = key.nullable().default(null);
+export const dateSchema = z
+  .string()
+  .refine(
+    (v) =>
+      v === "" ||
+      (/^\d{4}-\d{2}-\d{2}$/.test(v) &&
+        !Number.isNaN(Date.parse(v)) &&
+        new Date(v).toISOString().slice(0, 10) === v),
+    "日期无效",
+  )
+  .default("");
 export const checkSchema = z
   .object({
-    id: z.string().min(1),
+    id: key,
     text: z.string().trim().min(1).max(2000),
     done: z.boolean(),
   })
@@ -28,31 +41,21 @@ export const handoffSchema = z
   .strict();
 export const issueInput = z
   .object({
-    project_id: z.string().min(1),
+    project_id: key,
     title: z.string().trim().min(1).max(300),
     description: text.default(""),
-    status: z.enum(statuses).default("todo"),
+    status: key.default("todo"),
     priority: z.number().int().min(0).max(3).default(2),
     labels: z.array(z.string().trim().min(1).max(40)).max(30).default([]),
-    due_date: z
-      .string()
-      .refine(
-        (v) =>
-          v === "" ||
-          (/^\d{4}-\d{2}-\d{2}$/.test(v) &&
-            !Number.isNaN(Date.parse(v)) &&
-            new Date(v).toISOString().slice(0, 10) === v),
-        "日期无效",
-      )
-      .default(""),
-    parent_id: z.string().nullable().default(null),
-    milestone_id: z.string().nullable().default(null),
-    blocked_by: z.array(z.string().min(1)).max(100).default([]),
+    due_date: dateSchema,
+    parent_id: nullableKey,
+    milestone_id: nullableKey,
+    blocked_by: z.array(key).max(200).default([]),
     checks: z
       .array(checkSchema)
       .max(200)
       .refine(
-        (items) => new Set(items.map((i) => i.id)).size === items.length,
+        (v) => new Set(v.map((i) => i.id)).size === v.length,
         "验收项 ID 不能重复",
       )
       .default([]),
@@ -63,6 +66,14 @@ export const issueInput = z
       next: "",
     }),
     archived: z.boolean().default(false),
+    estimate: z.number().min(0).max(10000).default(0),
+    assignee_id: nullableKey,
+    cycle_id: nullableKey,
+    start_date: dateSchema,
+    deleted_at: z.string().nullable().default(null),
+    related_ids: z.array(key).max(200).default([]),
+    duplicate_of: nullableKey,
+    rank: z.number().finite().default(0),
   })
   .strict();
 export const projectInput = z
@@ -77,15 +88,155 @@ export const projectInput = z
       .string()
       .regex(/^#[0-9a-fA-F]{6}$/)
       .default("#7575e8"),
+    status: z
+      .enum(["planned", "active", "paused", "done", "cancelled"])
+      .default("planned"),
+    start_date: dateSchema,
+    target_date: dateSchema,
+    archived: z.boolean().default(false),
+    lead_id: nullableKey,
+    health: z.enum(["on_track", "at_risk", "off_track"]).default("on_track"),
+    priority: z.number().int().min(0).max(3).default(2),
   })
   .strict();
 export const milestoneInput = z
   .object({
-    project_id: z.string().min(1),
+    project_id: key,
     name: z.string().trim().min(1).max(120),
-    due_date: issueInput.shape.due_date,
+    due_date: dateSchema,
   })
   .strict();
+export const filterSchema = z.object({
+  project_id: z.string().default("all"),
+  status: z.string().default("all"),
+  priority: z.number().int().min(-1).max(3).default(-1),
+  label: z.string().default(""),
+  assignee_id: z.string().default("all"),
+  cycle_id: z.string().default("all"),
+  due: z.enum(["any", "overdue", "today", "week"]).default("any"),
+  query: z.string().default(""),
+  archived: z.boolean().default(false),
+});
+export type Filters = z.infer<typeof filterSchema>;
+export const entitySchemas = {
+  time_entry: z.object({
+    issue_id: key,
+    started_at: z.string().datetime(),
+    ended_at: z.string().datetime().nullable().default(null),
+    note: z.string().max(2000).default(""),
+  }),
+  view: z.object({
+    name: key,
+    filters: filterSchema,
+    sort: z
+      .enum(["priority", "updated", "due", "title", "rank"])
+      .default("priority"),
+    group: z
+      .enum(["status", "project", "priority", "assignee", "none"])
+      .default("status"),
+    layout: z.enum(["board", "list", "tree"]).default("list"),
+  }),
+  template: z.object({
+    name: key,
+    project_id: nullableKey,
+    issue: issueInput.partial(),
+  }),
+  cycle: z.object({
+    name: key,
+    project_id: key,
+    start_date: dateSchema,
+    end_date: dateSchema,
+    archived: z.boolean().default(false),
+  }),
+  document: z.object({
+    title: key,
+    project_id: nullableKey,
+    body: text.default(""),
+  }),
+  member: z.object({
+    name: key,
+    color: z
+      .string()
+      .regex(/^#[0-9a-fA-F]{6}$/)
+      .default("#8580f9"),
+  }),
+  initiative: z.object({
+    name: key,
+    description: text.default(""),
+    project_ids: z.array(key).default([]),
+    status: z.enum(["planned", "active", "done"]).default("planned"),
+    start_date: dateSchema,
+    target_date: dateSchema,
+  }),
+  rule: z.object({
+    name: key,
+    enabled: z.boolean().default(true),
+    event: z.enum(["issue_created", "issue_status_changed", "issue_overdue"]),
+    project_id: nullableKey,
+    when_status: z.string().default(""),
+    when_label: z.string().default(""),
+    set_status: z.string().default(""),
+    set_priority: z.number().int().min(-1).max(3).default(-1),
+    set_assignee: z.string().default(""),
+    add_label: z.string().default(""),
+    notify: z.boolean().default(false),
+  }),
+  notification: z.object({
+    title: key,
+    body: text.default(""),
+    issue_id: nullableKey,
+    read: z.boolean().default(false),
+    dedupe: key,
+  }),
+  attachment: z.object({
+    name: key,
+    mime: z.string(),
+    size: z.number().int().nonnegative(),
+    sha256: z.string().regex(/^[a-f0-9]{64}$/),
+    owner_type: z.enum(["issue", "document"]),
+    owner_id: key,
+    project_id: nullableKey,
+  }),
+  session: z.object({
+    issue_id: key,
+    title: key,
+    url: z
+      .string()
+      .refine(
+        (v) =>
+          /^https?:\/\//.test(v) ||
+          /^codex:\/\/threads\/[a-zA-Z0-9-]+$/.test(v),
+        "仅支持网页链接或 Codex 对话链接",
+      ),
+    notes: text.default(""),
+  }),
+  project_update: z.object({
+    project_id: key,
+    body: text.min(1),
+    health: z.enum(["on_track", "at_risk", "off_track"]),
+  }),
+} as const;
+export type EntityKind = keyof typeof entitySchemas;
+export type Entity = {
+  id: string;
+  kind: EntityKind;
+  data: any;
+  revision: number;
+  created_at: string;
+  updated_at: string;
+};
+export const settingsSchema = z.object({
+  workflow: z
+    .array(z.object({ id: key, name: key, category: z.enum(statuses) }))
+    .min(6)
+    .max(50)
+    .default(
+      statuses.map((id) => ({ id, name: statusNames[id], category: id })),
+    ),
+  notifications: z.boolean().default(true),
+});
+export type Settings = z.infer<typeof settingsSchema>;
+export const defaultSettings = () => settingsSchema.parse({});
 export type IssueInput = z.infer<typeof issueInput>;
 export type Issue = IssueInput & {
   id: string;
@@ -116,31 +267,84 @@ export type Event = {
   detail: string;
 };
 export type Snapshot = {
-  format: 1;
+  format: 2;
   projects: Project[];
   milestones: Milestone[];
   issues: Issue[];
   comments: Comment[];
   events: Event[];
+  entities: Entity[];
+  settings: Settings;
 };
 export type State = Snapshot & {
   dataDir: string;
   backupWarning: string | null;
   projectDeleteTokens: Record<string, string>;
+  workspaceRevision: string;
+  canUndo: boolean;
 };
 export const deleteProjectInput = z
   .object({
-    id: z.string().min(1),
-    confirm_name: z.string().min(1),
-    token: z.string().regex(/^[0-9a-f]{64}$/),
+    id: key,
+    confirm_name: key,
+    token: z.string().regex(/^[a-f0-9]{64}$/),
   })
   .strict();
-export type Operation =
-  | "state"
-  | "create_project"
-  | "update_project"
-  | "delete_project"
-  | "create_milestone"
-  | "create_issue"
-  | "update_issue"
-  | "add_comment";
+export const operations = [
+  "state",
+  "create_project",
+  "update_project",
+  "delete_project",
+  "create_milestone",
+  "update_milestone",
+  "delete_milestone",
+  "create_issue",
+  "update_issue",
+  "add_comment",
+  "edit_comment",
+  "trash_issues",
+  "restore_issues",
+  "copy_issue",
+  "move_issues",
+  "bulk_update",
+  "reorder_issues",
+  "purge_issues",
+  "save_entity",
+  "delete_entity",
+  "update_settings",
+  "undo",
+  "tick",
+  "query_issues",
+  "get_issue",
+  "restore_snapshot",
+] as const;
+export type Operation = (typeof operations)[number];
+export function category(settings: Settings, status: string) {
+  return settings.workflow.find((w) => w.id === status)?.category || status;
+}
+export function matches(i: Issue, f: Filters, today: string) {
+  const week = new Date(today + "T12:00:00");
+  week.setDate(week.getDate() + 7);
+  const end = week.toISOString().slice(0, 10);
+  return (
+    !i.deleted_at &&
+    i.archived === f.archived &&
+    (f.project_id === "all" || i.project_id === f.project_id) &&
+    (f.status === "all" || i.status === f.status) &&
+    (f.priority < 0 || i.priority === f.priority) &&
+    (!f.label || i.labels.includes(f.label)) &&
+    (f.assignee_id === "all" || (i.assignee_id || "none") === f.assignee_id) &&
+    (f.cycle_id === "all" || (i.cycle_id || "none") === f.cycle_id) &&
+    (!f.query ||
+      `${i.key} ${i.title} ${i.description} ${i.labels.join(" ")} ${Object.values(i.handoff).join(" ")}`
+        .toLowerCase()
+        .includes(f.query.toLowerCase())) &&
+    (f.due === "any" ||
+      (!!i.due_date &&
+        (f.due === "overdue"
+          ? i.due_date < today
+          : f.due === "today"
+            ? i.due_date === today
+            : i.due_date >= today && i.due_date <= end)))
+  );
+}

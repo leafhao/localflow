@@ -31,7 +31,7 @@ test(
     const parse = (result: any) => JSON.parse(result.content[0].text);
     try {
       const tools = (await client.listTools()).tools;
-      assert.equal(tools.length, 8);
+      assert.ok(tools.length >= 22);
       assert.equal(
         tools.find((t) => t.name === "localflow_delete_project")!.annotations!
           .destructiveHint,
@@ -59,6 +59,37 @@ test(
         }),
       );
       assert.equal(updated.revision, 2);
+      assert.equal(
+        parse(await call("get_issue", { id: t.key })).issue.id,
+        t.id,
+      );
+      assert.equal(
+        parse(
+          await call("query_issues", {
+            filters: { project_id: p.id },
+            limit: 1,
+          }),
+        ).total,
+        1,
+      );
+      const doc = parse(
+        await call("save_entity", {
+          kind: "document",
+          data: { title: "MCP 文档", project_id: p.id, body: "离线内容" },
+        }),
+      );
+      assert.equal(doc.kind, "document");
+      assert.equal(
+        (
+          await call("save_entity", {
+            kind: "document",
+            id: doc.id,
+            revision: 999,
+            data: doc.data,
+          })
+        ).isError,
+        true,
+      );
       assert.equal(
         (
           await call("update_issue", {

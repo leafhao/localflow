@@ -113,7 +113,7 @@ test("循环关系与跨项目关系拒绝并原子回滚", () => {
       prefix: "OTHER",
     }) as Project;
     assert.throws(
-      () => task(f.store, other, "跨项目", { blocked_by: [a.id] }),
+      () => task(f.store, other, "跨项目", { parent_id: a.id }),
       /同一项目/,
     );
     assert.equal(

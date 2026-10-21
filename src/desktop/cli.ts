@@ -1,11 +1,11 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { Store } from "../core/store";
-import type { Operation } from "../core/model";
+import { operations, type Operation } from "../core/model";
 async function main() {
   const [operation = "help", ...args] = process.argv.slice(2);
   if (operation === "help") {
     console.log(
-      "LocalFlow CLI\nstate | create_project JSON | update_project JSON | delete_project JSON | create_milestone JSON | create_issue JSON | update_issue JSON | add_comment JSON | backup | export FILE | import FILE\nUse @FILE for JSON payload. LOCALFLOW_DATA_DIR selects workspace. Updates require id, revision, patch.",
+      `LocalFlow CLI\n${operations.join(" | ")}\nbackup | bundle FILE | restore FILE WORKSPACE_TOKEN | export FILE | import FILE\nUse JSON or @FILE for operation payload. LOCALFLOW_DATA_DIR selects workspace. Updates require revisions. Restore first creates a SQLite backup.`,
     );
     return;
   }
@@ -13,7 +13,15 @@ async function main() {
   try {
     let result: unknown;
     if (operation === "backup") result = await store.backup();
-    else if (operation === "export") {
+    else if (operation === "bundle") {
+      if (!args[0]) throw new Error("缺少完整备份路径");
+      result = { path: store.bundle(args[0]) };
+    } else if (operation === "restore") {
+      if (!args[0] || !args[1])
+        throw new Error("恢复需要文件路径与当前 workspaceRevision");
+      await store.backup();
+      result = await store.restoreFile(args[0], args[1]);
+    } else if (operation === "export") {
       if (!args[0]) throw new Error("缺少导出路径");
       writeFileSync(args[0], JSON.stringify(store.export(), null, 2), {
         mode: 0o600,
