@@ -62,3 +62,7 @@ App：release/mac-arm64/LocalFlow.app，约 275MB，Apple Silicon macOS 本机�
 ## Linear 项目展示副本
 
 用户要求挑选一个 Linear 项目按原结构复制。已将「教辅离线资源加工」的当前 37 个任务、35 条父子关系、6 个里程碑、3 份原始项目文档、1 条项目进展及 ZIP 附件复制到默认本地工作区。状态和父子关系逐项校验，应用停留在任务树；复制前已备份，Linear 源数据未修改。详细复制范围、字段映射和恢复位置见 08-linear-preview.md。这是授权的数据写入，不是测试污染或正式业务验收。
+
+## LocalFlow Skill
+
+已按用户要求创建并安装用户级 `$localflow` Skill，源码在 skills/localflow，入口为 ~/.codex/skills/localflow 的符号链接。优先使用可调用的 MCP，否则经已验证的本地 CLI 访问同一 Store；支持查看、任务接续与成果回写，保留版本冲突和数据源边界。Skill 校验通过，真实 Codex 在两个项目目录发现 enabled=true 的用户级技能；7 项隔离工作区测试通过。正式项目仅做只读定位，没有测试写入。详情见 09-localflow-skill.md。

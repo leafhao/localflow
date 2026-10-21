@@ -1,0 +1,37 @@
+{
+  "verifiedAt": "2026-10-21",
+  "skill": "localflow",
+  "installedEntrypoint": "/Users/longfeihao/.codex/skills/localflow",
+  "canonicalSource": "/Users/longfeihao/workspace/localflow/skills/localflow",
+  "skillCreatorValidation": "passed",
+  "codexDiscovery": [
+    {
+      "cwd": "/Users/longfeihao/workspace/localflow",
+      "scope": "user",
+      "enabled": true,
+      "errors": []
+    },
+    {
+      "cwd": "/Users/longfeihao/workspace/health_tracker",
+      "scope": "user",
+      "enabled": true,
+      "errors": []
+    }
+  ],
+  "temporaryWorkspaceTests": {
+    "total": 7,
+    "passed": 7,
+    "failed": 0
+  },
+  "liveReadOnlyContext": {
+    "key": "LFH-51",
+    "parent": "LFH-9",
+    "openBlockers": [
+      "LFH-46"
+    ],
+    "documents": 6
+  },
+  "productionProjectWrittenForTesting": false,
+  "modelBehaviorEvaluation": "not performed; metadata discovery, code review and real CLI workflow integration verified",
+  "appRebuildRequired": false
+}
