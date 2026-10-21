@@ -1,0 +1,74 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+test(
+  "真实 MCP stdio 握手、创建、更新、冲突与重连持久化",
+  { timeout: 20000 },
+  async () => {
+    const dir = mkdtempSync(join(tmpdir(), "localflow-mcp-"));
+    const connect = async () => {
+      const client = new Client({ name: "localflow-test", version: "1.0" });
+      await client.connect(
+        new StdioClientTransport({
+          command: process.execPath,
+          args: [resolve("dist/desktop/mcp.cjs")],
+          env: {
+            ...(process.env as Record<string, string>),
+            LOCALFLOW_DATA_DIR: dir,
+          },
+          stderr: "pipe",
+        }),
+      );
+      return client;
+    };
+    let client = await connect();
+    const call = async (name: string, args: Record<string, unknown> = {}) =>
+      client.callTool({ name: `localflow_${name}`, arguments: args });
+    const parse = (result: any) => JSON.parse(result.content[0].text);
+    try {
+      assert.equal((await client.listTools()).tools.length, 7);
+      const p = parse(
+        await call("create_project", { name: "MCP 测试", prefix: "MCP" }),
+      );
+      const t = parse(
+        await call("create_issue", { project_id: p.id, title: "接口任务" }),
+      );
+      const updated = parse(
+        await call("update_issue", {
+          id: t.key,
+          revision: 1,
+          patch: {
+            status: "review",
+            handoff: {
+              current: "已执行",
+              decisions: "等验收",
+              questions: "",
+              next: "确认结果",
+            },
+          },
+        }),
+      );
+      assert.equal(updated.revision, 2);
+      assert.equal(
+        (
+          await call("update_issue", {
+            id: t.id,
+            revision: 1,
+            patch: { title: "过期" },
+          })
+        ).isError,
+        true,
+      );
+      await client.close();
+      client = await connect();
+      assert.equal(parse(await call("state")).issues[0].status, "review");
+    } finally {
+      await client.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+);

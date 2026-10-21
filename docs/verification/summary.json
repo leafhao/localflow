@@ -1,0 +1,21 @@
+{
+  "verified_at": "2026-10-21T16:50:00+08:00",
+  "scope": "LocalFlow 0.1.0 Mac arm64 local trial",
+  "typecheck_and_production_build": "passed",
+  "core_and_mcp_tests": {
+    "total": 10,
+    "passed": 10,
+    "failed": 0
+  },
+  "source_desktop_smoke": "passed",
+  "packaged_desktop_smoke": "passed",
+  "production_dependency_audit": {
+    "registry": "https://registry.npmjs.org",
+    "vulnerabilities": 0,
+    "note": "Configured mirror did not provide audit API; public registry fallback succeeded. Not a security certification."
+  },
+  "app_asar_sha256": "5ffe7d20d65719f1b6aeeb0cb02d6a0f25be26133947dece35b1aaa0d1be433d",
+  "user_acceptance": "pending",
+  "codex_client_configuration": "not modified",
+  "linear": "not modified"
+}
