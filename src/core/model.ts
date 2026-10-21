@@ -126,11 +126,20 @@ export type Snapshot = {
 export type State = Snapshot & {
   dataDir: string;
   backupWarning: string | null;
+  projectDeleteTokens: Record<string, string>;
 };
+export const deleteProjectInput = z
+  .object({
+    id: z.string().min(1),
+    confirm_name: z.string().min(1),
+    token: z.string().regex(/^[0-9a-f]{64}$/),
+  })
+  .strict();
 export type Operation =
   | "state"
   | "create_project"
   | "update_project"
+  | "delete_project"
   | "create_milestone"
   | "create_issue"
   | "update_issue"

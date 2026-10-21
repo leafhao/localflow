@@ -5,7 +5,7 @@ async function main() {
   const [operation = "help", ...args] = process.argv.slice(2);
   if (operation === "help") {
     console.log(
-      "LocalFlow CLI\nstate | create_project JSON | update_project JSON | create_milestone JSON | create_issue JSON | update_issue JSON | add_comment JSON | backup | export FILE | import FILE\nUse @FILE for JSON payload. LOCALFLOW_DATA_DIR selects workspace. Updates require id, revision, patch.",
+      "LocalFlow CLI\nstate | create_project JSON | update_project JSON | delete_project JSON | create_milestone JSON | create_issue JSON | update_issue JSON | add_comment JSON | backup | export FILE | import FILE\nUse @FILE for JSON payload. LOCALFLOW_DATA_DIR selects workspace. Updates require id, revision, patch.",
     );
     return;
   }

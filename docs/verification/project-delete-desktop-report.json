@@ -1,0 +1,17 @@
+{
+  "passed": true,
+  "packaged": false,
+  "checks": [
+    "exact-name confirmation",
+    "cancel preserves data",
+    "concurrent changes rejected",
+    "fresh scope includes archived tasks and comments",
+    "project cascade deletion",
+    "other project preserved",
+    "pre-delete snapshot restored",
+    "empty project deletion",
+    "restart persistence"
+  ],
+  "rendererErrors": [],
+  "dataDirIsTemporary": true
+}

@@ -39,6 +39,7 @@ if (!app.requestSingleInstanceLock()) {
               "state",
               "create_project",
               "update_project",
+              "delete_project",
               "create_milestone",
               "create_issue",
               "update_issue",

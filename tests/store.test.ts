@@ -1,6 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, copyFileSync } from "node:fs";
+import {
+  mkdtempSync,
+  rmSync,
+  copyFileSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Store } from "../src/core/store";
@@ -325,6 +331,120 @@ test("复杂关系的倒序 JSON 恢复，非法活动数据不会进入工作�
   } finally {
     restored.close();
     rmSync(dir, { recursive: true, force: true });
+    f.cleanup();
+  }
+});
+
+const deleteRequest = (store: Store, project: Project) => ({
+  id: project.id,
+  confirm_name: project.name,
+  token: store.state().projectDeleteTokens[project.id],
+});
+test("空项目可删除，删除前自动快照可恢复", () => {
+  const f = fixture(),
+    dir = mkdtempSync(join(tmpdir(), "localflow-delete-restore-"));
+  let restored: Store | undefined;
+  try {
+    const before = f.store.export();
+    const result = f.store.call(
+      "delete_project",
+      deleteRequest(f.store, f.project),
+    ) as { recoveryPath: string };
+    assert.equal(f.store.state().projects.length, 0);
+    restored = new Store(dir);
+    restored.import(JSON.parse(readFileSync(result.recoveryPath, "utf8")));
+    assert.deepEqual(restored.export(), before);
+  } finally {
+    restored?.close();
+    rmSync(dir, { recursive: true, force: true });
+    f.cleanup();
+  }
+});
+test("删除含父子依赖和归档任务的项目，关联数据全部清理且保留其他项目", () => {
+  const f = fixture();
+  try {
+    const other = f.store.call("create_project", {
+      name: "保留项目",
+      prefix: "KEEP",
+    }) as Project;
+    const keep = task(f.store, other, "不可删除");
+    const m = f.store.call("create_milestone", {
+      project_id: f.project.id,
+      name: "临时里程碑",
+    }) as Milestone;
+    const parent = task(f.store, f.project, "父任务", { milestone_id: m.id });
+    const dep = task(f.store, f.project, "依赖任务");
+    const child = task(f.store, f.project, "归档子任务", {
+      parent_id: parent.id,
+      blocked_by: [dep.id],
+      archived: true,
+    });
+    f.store.call("add_comment", { issue_id: child.id, body: "临时记录" });
+    f.store.call("delete_project", deleteRequest(f.store, f.project));
+    const after = f.store.state();
+    assert.deepEqual(
+      after.projects.map((p) => p.id),
+      [other.id],
+    );
+    assert.deepEqual(
+      after.issues.map((t) => t.id),
+      [keep.id],
+    );
+    assert.equal(after.milestones.length, 0);
+    assert.equal(after.comments.length, 0);
+    assert.equal(
+      f.store.db.prepare("SELECT count(*) count FROM dependencies").get()!
+        .count,
+      0,
+    );
+    assert.equal(
+      f.store.db.prepare("PRAGMA foreign_key_check").all().length,
+      0,
+    );
+    assert.equal(
+      after.events.some((e) => e.issue_id === child.id),
+      false,
+    );
+    assert.equal(
+      after.events.some((e) => e.action === "删除项目"),
+      true,
+    );
+  } finally {
+    f.cleanup();
+  }
+});
+test("删除项目必须名称匹配且内容未变，确认后的新增任务与评论均阻止删除", () => {
+  const f = fixture();
+  try {
+    const request = deleteRequest(f.store, f.project);
+    assert.throws(
+      () =>
+        f.store.call("delete_project", { ...request, confirm_name: "不匹配" }),
+      /名称不匹配/,
+    );
+    const t = task(f.store, f.project, "确认后新增");
+    assert.throws(() => f.store.call("delete_project", request), /内容已变化/);
+    const second = deleteRequest(f.store, f.project);
+    f.store.call("add_comment", { issue_id: t.id, body: "确认后的评论" });
+    assert.throws(() => f.store.call("delete_project", second), /内容已变化/);
+    assert.equal(f.store.state().projects.length, 1);
+    assert.equal(f.store.state().comments.length, 1);
+  } finally {
+    f.cleanup();
+  }
+});
+test("恢复快照保存失败则拒绝删除并保留全部数据", () => {
+  const f = fixture();
+  try {
+    const t = task(f.store, f.project, "应保留");
+    writeFileSync(join(f.path, "backups"), "阻止创建备份目录");
+    const before = f.store.export();
+    assert.throws(() =>
+      f.store.call("delete_project", deleteRequest(f.store, f.project)),
+    );
+    assert.deepEqual(f.store.export(), before);
+    assert.equal(f.store.state().issues[0].id, t.id);
+  } finally {
     f.cleanup();
   }
 });

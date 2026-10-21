@@ -1,13 +1,20 @@
 import { DatabaseSync, backup } from "node:sqlite";
-import { mkdirSync, readdirSync, unlinkSync, existsSync } from "node:fs";
+import {
+  mkdirSync,
+  readdirSync,
+  unlinkSync,
+  existsSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { homedir } from "node:os";
-import { randomUUID } from "node:crypto";
+import { randomUUID, createHash } from "node:crypto";
 import { z } from "zod";
 import {
   issueInput,
   projectInput,
   milestoneInput,
+  deleteProjectInput,
   type Issue,
   type Project,
   type Milestone,
@@ -106,17 +113,17 @@ export class Store {
     // A single read transaction gives every table the same SQLite snapshot.
     this.db.exec("BEGIN");
     try {
+      const snapshot = this.snapshot();
       const result: State = {
-        format: 1,
-        projects: this.rows("projects") as Project[],
-        milestones: this.rows("milestones") as Milestone[],
-        issues: this.issues(),
-        comments: this.rows("comments") as Comment[],
-        events: this.db
-          .prepare("SELECT * FROM events ORDER BY created_at DESC,id DESC")
-          .all() as Event[],
+        ...snapshot,
         dataDir: this.dataDir,
         backupWarning: this.backupWarning,
+        projectDeleteTokens: Object.fromEntries(
+          snapshot.projects.map((p) => [
+            p.id,
+            this.projectDeleteToken(snapshot, p.id),
+          ]),
+        ),
       };
       this.db.exec("COMMIT");
       return result;
@@ -124,6 +131,38 @@ export class Store {
       this.db.exec("ROLLBACK");
       throw e;
     }
+  }
+  private snapshot(): Snapshot {
+    return {
+      format: 1,
+      projects: this.rows("projects") as Project[],
+      milestones: this.rows("milestones") as Milestone[],
+      issues: this.issues(),
+      comments: this.rows("comments") as Comment[],
+      events: this.db
+        .prepare("SELECT * FROM events ORDER BY created_at DESC,id DESC")
+        .all() as Event[],
+    };
+  }
+  private projectDeleteToken(snapshot: Snapshot, projectId: string): string {
+    const sorted = <T extends { id: string }>(rows: T[]) =>
+      [...rows].sort((a, b) => a.id.localeCompare(b.id));
+    const issues = sorted(
+      snapshot.issues.filter((i) => i.project_id === projectId),
+    ).map((i) => ({ ...i, blocked_by: [...i.blocked_by].sort() }));
+    const ids = new Set(issues.map((i) => i.id));
+    const contents = {
+      project: snapshot.projects.find((p) => p.id === projectId),
+      issues,
+      milestones: sorted(
+        snapshot.milestones.filter((m) => m.project_id === projectId),
+      ),
+      comments: sorted(snapshot.comments.filter((c) => ids.has(c.issue_id))),
+      events: sorted(
+        snapshot.events.filter((e) => e.issue_id && ids.has(e.issue_id)),
+      ),
+    };
+    return createHash("sha256").update(JSON.stringify(contents)).digest("hex");
   }
   private validateRelations() {
     const all = this.issues(),
@@ -251,6 +290,58 @@ export class Store {
             .run(p.name, p.description, p.color, projectId);
           this.event(null, "更新项目", actor, { id: projectId, ...p });
           return this.project(projectId);
+        }
+        case "delete_project": {
+          const request = deleteProjectInput.parse(input);
+          const project = this.project(request.id);
+          if (request.confirm_name !== project.name)
+            throw new Error("项目名称不匹配，未执行删除");
+          const snapshot = this.snapshot();
+          if (request.token !== this.projectDeleteToken(snapshot, project.id))
+            throw new Error("项目内容已变化，请重新打开删除确认并核对后再删除");
+          const folder = join(this.dataDir, "backups");
+          mkdirSync(folder, { recursive: true, mode: 0o700 });
+          const recoveryPath = join(
+            folder,
+            `before-delete-${new Date().toISOString().replace(/[:.]/g, "-")}-${id()}.json`,
+          );
+          // Capture the complete workspace under the same writer lock as the deletion.
+          // A failed snapshot write aborts the transaction before any data is removed.
+          writeFileSync(recoveryPath, JSON.stringify(snapshot, null, 2), {
+            encoding: "utf8",
+            mode: 0o600,
+            flag: "wx",
+            flush: true,
+          });
+          const target = "SELECT id FROM issues WHERE project_id=?";
+          this.db
+            .prepare(
+              `DELETE FROM dependencies WHERE issue_id IN (${target}) OR blocked_by IN (${target})`,
+            )
+            .run(project.id, project.id);
+          this.db
+            .prepare(`DELETE FROM comments WHERE issue_id IN (${target})`)
+            .run(project.id);
+          this.db
+            .prepare(`DELETE FROM events WHERE issue_id IN (${target})`)
+            .run(project.id);
+          this.db
+            .prepare("UPDATE issues SET parent_id=NULL WHERE project_id=?")
+            .run(project.id);
+          this.db
+            .prepare("DELETE FROM issues WHERE project_id=?")
+            .run(project.id);
+          this.db
+            .prepare("DELETE FROM milestones WHERE project_id=?")
+            .run(project.id);
+          this.db.prepare("DELETE FROM projects WHERE id=?").run(project.id);
+          this.event(null, "删除项目", actor, {
+            id: project.id,
+            name: project.name,
+            prefix: project.prefix,
+            recoveryPath,
+          });
+          return { id: project.id, name: project.name, recoveryPath };
         }
         case "create_milestone": {
           const m = milestoneInput.parse(input);
@@ -399,7 +490,8 @@ export class Store {
     }
   }
   export(): Snapshot {
-    const { dataDir, backupWarning, ...snapshot } = this.state();
+    const { dataDir, backupWarning, projectDeleteTokens, ...snapshot } =
+      this.state();
     return snapshot;
   }
   import(raw: unknown) {

@@ -41,7 +41,7 @@ flowchart LR
 
 ## 接口契约
 
-Store.call 支持 state、create_project、update_project、create_milestone、create_issue、update_issue、add_comment。
+Store.call 支持 state、create_project、update_project、delete_project、create_milestone、create_issue、update_issue、add_comment。
 任务字段和默认值见 src/core/model.ts，所有入口使用相同 Zod 校验；数据库约束错误不会被当作成功。
 
 ```json
@@ -67,3 +67,11 @@ Store.call 支持 state、create_project、update_project、create_milestone、c
 renderer 不持有数据库能力；contextIsolation + sandbox + nodeIntegration=false。IPC 同时检查窗口和精确页面 URL；preload 不暴露通用 ipcRenderer。CSP 禁止外部连接、object、内联脚本；只加载打包本地资源；窗口导航和新窗口全部阻止。文本通过 React 转义显示，不执行任务中的 HTML 或脚本。
 
 首版提供 SQLite/JSON 的文件备份，不加密；需要系统账户与文件权限保护。任务中的成果路径仅作文字，不自动打开或执行。MCP 客户端仍需遵循自身工具授权规则；本项目不改写任何 AI 客户端设置。
+
+## 项目删除（0.1.1）
+
+state 额外返回 projectDeleteTokens，导出 JSON 不包含此运行时字段。delete_project 要求 id、精确匹配的 confirm_name 和 token；token 是该项目及其任务、里程碑、评论和任务活动的内容指纹，只用于并发确认，不是身份认证。界面在打开确认时固定影响数量与 token，不随轮询静默更新。
+
+删除使用同一 BEGIN IMMEDIATE 写事务：验证名称和内容指纹 → 将完整工作区快照写入唯一 JSON 文件并 flush → 删除项目任务的依赖、评论、活动、父子引用、任务、里程碑、项目 → 记录工作区级删除审计 → 提交。快照保存失败则回滚，其他写入者不能在指纹检查与删除之间插入内容。事务后续失败时可能留下无害的恢复快照，但数据库不被部分删除。工作区级历史审计保留。
+
+MCP 的删除工具标记 destructiveHint=true，并要求明确用户授权；CLI 同样须携带精确名称与当前 token。

@@ -30,7 +30,13 @@ test(
       client.callTool({ name: `localflow_${name}`, arguments: args });
     const parse = (result: any) => JSON.parse(result.content[0].text);
     try {
-      assert.equal((await client.listTools()).tools.length, 7);
+      const tools = (await client.listTools()).tools;
+      assert.equal(tools.length, 8);
+      assert.equal(
+        tools.find((t) => t.name === "localflow_delete_project")!.annotations!
+          .destructiveHint,
+        true,
+      );
       const p = parse(
         await call("create_project", { name: "MCP 测试", prefix: "MCP" }),
       );
@@ -66,6 +72,26 @@ test(
       await client.close();
       client = await connect();
       assert.equal(parse(await call("state")).issues[0].status, "review");
+      const disposable = parse(
+        await call("create_project", { name: "MCP 临时项目", prefix: "TEMP" }),
+      );
+      const token = parse(await call("state")).projectDeleteTokens[
+        disposable.id
+      ];
+      assert.equal(
+        (
+          await call("delete_project", {
+            id: disposable.id,
+            confirm_name: disposable.name,
+            token,
+          })
+        ).isError,
+        undefined,
+      );
+      assert.deepEqual(
+        parse(await call("state")).projects.map((p: any) => p.id),
+        [p.id],
+      );
     } finally {
       await client.close();
       rmSync(dir, { recursive: true, force: true });

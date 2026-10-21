@@ -7,6 +7,31 @@
   font-size: 13px;
   color-scheme: dark;
 }
+.danger-zone {
+  border-top: 1px solid #4b323c;
+  padding-top: 20px;
+  margin-top: 8px;
+}
+.danger-zone h3 {
+  color: #e9a1ac;
+  font-size: 13px;
+  margin-bottom: 8px;
+}
+.danger-zone p,
+.delete-description {
+  font-size: 12px;
+  line-height: 1.8;
+  color: #a9abba;
+  margin-bottom: 15px;
+}
+button.danger {
+  border-color: #a04d62;
+  background: #6d2e42;
+  color: #ffe1e8;
+}
+button.danger:hover:not(:disabled) {
+  background: #8a3a53;
+}
 * {
   box-sizing: border-box;
 }

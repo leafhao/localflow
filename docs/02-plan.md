@@ -22,7 +22,7 @@ React renderer → 有限 preload API → Electron IPC → Store → SQLite。
 CLI / MCP stdio → 同一 Store → 同一数据库。MCP 不依赖 App 窗口打开。
 本地数据目录由 LOCALFLOW_DATA_DIR 覆盖，用于隔离测试；默认 ~/Library/Application Support/LocalFlow。
 
-实体：projects、milestones、issues（revision）、dependencies、comments、events。验收标准与续接记录存 issue JSON。编号由项目内计数器在事务中分配。所有关系由外键与业务校验共同维护。事务更新前校验 revision，变更后追加活动。无物理删除接口，任务可归档并恢复。
+实体：projects、milestones、issues（revision）、dependencies、comments、events。验收标准与续接记录存 issue JSON。编号由项目内计数器在事务中分配。所有关系由外键与业务校验共同维护。事务更新前校验 revision，变更后追加活动。任务可归档并恢复；0.1.1 增加项目级物理删除，必须明确名称确认、核对内容版本，并在事务写锁内先保存完整 JSON 恢复快照。
 
 ## 实施顺序与退出条件
 
@@ -35,3 +35,7 @@ CLI / MCP stdio → 同一 Store → 同一数据库。MCP 不依赖 App 窗口�
 | M4 交付     | 构建、打包、桌面验证、文档更新            | .app 存在且启动成功，结果与剩余限制有证据    |
 
 验收场景：创建项目与任务 → 父子与依赖 → 待验收 → 拒绝不满足条件的完成 → 满足条件完成 → CLI 更新 → 桌面读取 → 旧 revision 拒绝 → 导出/备份 → 临时数据库恢复 → 重启验证。测试不得使用用户真实数据。若新范围出现，先更新文档再实现。
+
+## 0.1.1 项目删除补充范围
+
+用户试用反馈临时项目无法删除。增加项目设置中的删除入口、影响数量、名称确认与取消；删除任务、里程碑、依赖、评论和任务活动，保留其他项目及工作区级删除审计。备份失败或确认期间内容变化时拒绝删除；原数据在确认前不变。桌面、CLI、MCP 共用同一校验。验证空项目、含归档与关系的项目、备份恢复、取消、并发更新和重启持久化。

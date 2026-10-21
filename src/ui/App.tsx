@@ -72,6 +72,16 @@ export function App() {
     name: string;
     due_date: string;
   } | null>(null);
+  const [deleting, setDeleting] = useState<{
+    id: string;
+    name: string;
+    prefix: string;
+    token: string;
+    issues: number;
+    milestones: number;
+    comments: number;
+  } | null>(null);
+  const [deleteName, setDeleteName] = useState("");
   const refresh = async () => {
     try {
       setState(await window.localflow.call("state"));
@@ -135,6 +145,7 @@ export function App() {
       await refresh();
     } catch (e) {
       setError((e as Error).message);
+      await refresh();
     } finally {
       setBusy(false);
     }
@@ -305,7 +316,7 @@ export function App() {
             </button>
           )}
           <p title={state.dataDir}>{state.dataDir}</p>
-          <span className="version">v0.1 · 数据保存在这台电脑</span>
+          <span className="version">v0.1.1 · 数据保存在这台电脑</span>
         </div>
       </aside>
       <main className="workspace">
@@ -424,7 +435,7 @@ export function App() {
         {state.backupWarning && (
           <div className="banner error">{state.backupWarning}</div>
         )}
-        {error && (
+        {error && !projectForm && !deleting && !editor && !milestoneForm && (
           <div role="alert" className="banner error">
             {error}
             <button onClick={() => setError("")}>关闭</button>
@@ -747,6 +758,121 @@ export function App() {
             {error && <p className="error">{error}</p>}
             <button className="primary" disabled={busy}>
               保存项目
+            </button>
+            {projectForm.id && (
+              <div className="danger-zone">
+                <h3>删除项目</h3>
+                <p>
+                  删除项目及其全部任务、里程碑和评论。删除前自动保存恢复快照。
+                </p>
+                <button
+                  type="button"
+                  className="danger"
+                  disabled={busy}
+                  onClick={() => {
+                    const target = state.projects.find(
+                      (p) => p.id === projectForm.id,
+                    );
+                    if (!target) return;
+                    const issues = state.issues.filter(
+                      (i) => i.project_id === target.id,
+                    );
+                    const ids = new Set(issues.map((i) => i.id));
+                    setDeleting({
+                      id: target.id,
+                      name: target.name,
+                      prefix: target.prefix,
+                      token: state.projectDeleteTokens[target.id],
+                      issues: issues.length,
+                      milestones: state.milestones.filter(
+                        (m) => m.project_id === target.id,
+                      ).length,
+                      comments: state.comments.filter((c) =>
+                        ids.has(c.issue_id),
+                      ).length,
+                    });
+                    setDeleteName("");
+                    setProjectForm(null);
+                    setError("");
+                  }}
+                >
+                  删除项目…
+                </button>
+              </div>
+            )}
+          </form>
+        </div>
+      )}
+      {deleting && (
+        <div className="modal-shade">
+          <form
+            className="modal small"
+            role="dialog"
+            aria-label="删除项目确认"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (deleteName !== deleting.name || busy) return;
+              void run(async () => {
+                const result = await window.localflow.call("delete_project", {
+                  id: deleting.id,
+                  confirm_name: deleteName,
+                  token: deleting.token,
+                });
+                setDeleting(null);
+                setProjectId("all");
+                setStatus("all");
+                setSearch("");
+                setArchived(false);
+                setNotice(
+                  `已删除项目「${result.name}」。恢复快照：${result.recoveryPath}`,
+                );
+              });
+            }}
+          >
+            <div className="modal-heading">
+              <h2>删除项目「{deleting.name}」</h2>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setDeleting(null);
+                  setError("");
+                }}
+              >
+                取消
+              </button>
+            </div>
+            <p className="delete-description">
+              将永久删除项目 <strong>{deleting.prefix}</strong>，以及{" "}
+              {deleting.issues} 个任务（含归档）、{deleting.milestones}{" "}
+              个里程碑、{deleting.comments}{" "}
+              条评论和任务活动记录。其他项目不受影响。
+            </p>
+            <p className="section-note">
+              删除前会保存整个工作区的 JSON
+              恢复快照。恢复时需要使用独立空工作区。
+            </p>
+            <label>
+              输入项目名称以确认
+              <input
+                autoFocus
+                aria-label="输入项目名称以确认"
+                value={deleteName}
+                onChange={(e) => setDeleteName(e.target.value)}
+                placeholder={deleting.name}
+              />
+            </label>
+            {error && (
+              <p role="alert" className="error">
+                {error}
+              </p>
+            )}
+            <button
+              type="submit"
+              className="danger"
+              disabled={busy || deleteName !== deleting.name}
+            >
+              {busy ? "正在删除…" : "永久删除项目"}
             </button>
           </form>
         </div>
