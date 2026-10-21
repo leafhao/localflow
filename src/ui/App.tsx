@@ -42,6 +42,7 @@ declare global {
           | "reveal_backup"
           | "desktop_preferences"
           | "test_notification"
+          | "notification_settings"
           | "reveal_app"
           | "pending_navigation",
         input?: unknown,
@@ -597,7 +598,7 @@ export function App() {
             </button>
           )}
           <p title={state.dataDir}>{state.dataDir}</p>
-          <span className="version">v0.2.0 · 数据保存在这台电脑</span>
+          <span className="version">v0.2.1 · 数据保存在这台电脑</span>
         </div>
       </aside>
       <main className="workspace">

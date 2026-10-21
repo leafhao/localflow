@@ -1,6 +1,6 @@
 # 当前进度与验证记录
 
-日期：2026-10-21，Asia/Shanghai。当前版本 **0.2.0**，本轮离线扩展已经实施；用户试用验收待进行。代码与文档位于 ~/workspace/localflow，继续使用 Linear 的决定不变，本次未修改 Linear。
+日期：2026-10-21，Asia/Shanghai。当前版本 **0.2.1**，本轮离线扩展已经实施；用户试用验收待进行。代码与文档位于 ~/workspace/localflow，继续使用 Linear 的决定不变，本次未修改 Linear。
 
 ## 已实现
 
@@ -31,9 +31,9 @@
 
 App：release/mac-arm64/LocalFlow.app，约 275MB，Apple Silicon macOS 本机试用构建。先退出旧版本再打开；其他位置的旧副本需手动替换。
 
-曾尝试本机 Apple Development 证书签名，codesign 静态验证通过，但 macOS AMFI 运行校验拒绝并触发移入废纸篓流程。该构建不作为交付。最终重新打包采用 Electron 原有 ad-hoc/linker 签名，实际启动及桌面流程通过；未关闭系统安全设置、未使用失败证书签名，也未进行 Apple 公证。摘要记录最终 app.asar 哈希。
+0.2.0 曾尝试本机开发证书签名但被 AMFI 拒绝，之后仅保留 Electron 原有 linker 签名，导致系统通知返回 UNErrorDomain 1。**0.2.1 已修复**：afterPack 完整签署最终 LocalFlow 应用包，身份为 com.localflow.desktop，Info.plist 和资源已绑定，deep/strict 验证通过；无需选用开发证书，未更改系统安全设置或通知授权。仍未进行 Apple 公证，适用本机试用。
 
-**系统通知弹窗未通过**：原生能力探测返回支持，但实际 Notification 回执为 UNErrorDomain 错误 1（系统拒绝）。未自动更改通知授权。通知收件箱/到期检查已验证，不能声称弹窗已显示。桌面提供清楚的测试结果和授权提示；系统弹窗仍需要有效签名和系统授权。登录启动提供开关，但验收未改变用户设置或实际重启登录；原生读取为关闭。
+原生验证同时确认：测试通知与真实逾期提醒获得送达回执、出现在 macOS 通知中心历史中，强制 GC 后仍保留；实际每分钟检查会发送启动后新增的到期任务，原提醒当天不重复。报告见 verification/native-packaged-report.json，根因及复现见 07-notification-fix.md。屏幕横幅仍受通知样式与专注模式控制，不能把送达回执当作人的目视确认。登录启动开关未实际重启登录验收，未改变用户设置。
 
 ## Codex 接入状态
 
@@ -54,3 +54,7 @@ App：release/mac-arm64/LocalFlow.app，约 275MB，Apple Silicon macOS 本机�
 ## 历史基线
 
 0.1.0：基础项目/任务/验收/续接、CLI/MCP、SQLite/JSON 备份；10 项核心测试和 15 条桌面流程。0.1.1：名称确认与快照保护的项目删除，14 项核心/MCP 测试与 9 条删除专项流程。历史提交保留，当前说明以上述 0.2 状态为准。
+
+## 0.2.1 本轮复验
+
+生产构建及 28 项核心/MCP 测试通过；完整签名后的打包版新增 21 条桌面流程回归通过。新增 8 条原生签名/通知检查通过，包括真实约 60 秒定时发送、当天去重、系统通知历史与强制 GC 保留。原有 15+9 条基线流程最近一次完整执行在 0.2.0，本轮未无故重复。0.2.0 的失败通知报告保留为 verification/native-v0.2.0-report.json，当前报告已更新为 0.2.1 成功结果。

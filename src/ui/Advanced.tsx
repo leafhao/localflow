@@ -701,6 +701,13 @@ export function Advanced({
           <div className="section-heading">
             <h2>桌面与通知</h2>
           </div>
+          <p className="muted">
+            系统通知需要允许 LocalFlow
+            发送通知。若已送达但没有横幅，请检查通知样式和专注模式；应用内收件箱始终保留提醒。
+          </p>
+          <button onClick={() => void run(() => api("notification_settings"))}>
+            打开系统通知设置
+          </button>
           <div className="row-actions">
             <button
               onClick={() =>
@@ -743,7 +750,7 @@ export function Advanced({
             </button>
           </div>
           <p className="section-note">
-            版本 0.2.0 · 本地离线运行。离线环境可用新 App
+            版本 0.2.1 · 本地离线运行。离线环境可用新 App
             文件手动替换更新；不启用联网自动更新。关闭窗口保留后台提醒，使用应用菜单“退出”结束进程。
           </p>
         </>

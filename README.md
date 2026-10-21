@@ -1,6 +1,6 @@
 # LocalFlow
 
-个人离线项目管理桌面 App，当前版本 **0.2.0**。项目、任务、迭代、文档附件、工时和执行记录保存在本机，桌面 / CLI / MCP 使用同一个业务核心。无需在线账户，不修改 Linear。
+个人离线项目管理桌面 App，当前版本 **0.2.1**。项目、任务、迭代、文档附件、工时和执行记录保存在本机，桌面 / CLI / MCP 使用同一个业务核心。无需在线账户，不修改 Linear。
 
 ## 打开新版
 
@@ -24,6 +24,7 @@
 - [当前实现与验证证据](docs/04-progress.md)
 - [使用、备份和 Codex 接入](docs/05-operations.md)
 - [0.2 离线范围与验收](docs/06-offline-expansion.md)
+- [macOS 通知修复与原生验证](docs/07-notification-fix.md)
 
 系统通知需要 macOS 授权；完全退出 App 后不执行提醒。外部 AI 服务是否联网由客户端决定。本地人员目录不提供多人身份权限；没有多端同步或 Git/PR 联动。时间线是日期计划视图，统计基于本机活动，不宣称完整复制 Linear。
 
@@ -42,4 +43,4 @@ node scripts/project-delete-smoke.mjs
 npm run package
 ```
 
-MCP 测试依赖已构建的 dist。桌面测试使用自动清理的临时目录；`LOCALFLOW_APP_EXECUTABLE` 可指定打包版可执行文件，所有测试不得使用正式工作区。截图与报告位于 output/playwright，交付证据保存在 docs/verification。默认打包不自动选择本机签名证书；交付 App 的实际签名情况见验证记录。
+MCP 测试依赖已构建的 dist。桌面测试使用自动清理的临时目录；`LOCALFLOW_APP_EXECUTABLE` 可指定打包版可执行文件，所有测试不得使用正式工作区。截图与报告位于 output/playwright，交付证据保存在 docs/verification。macOS 打包会完整执行本地 ad-hoc 应用包签名与校验，不自动选择本机开发证书；通知的原生验证见验证记录。

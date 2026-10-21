@@ -16,6 +16,7 @@ const allowed = new Set<string>([
   "reveal_backup",
   "desktop_preferences",
   "test_notification",
+  "notification_settings",
   "reveal_app",
   "pending_navigation",
 ]);

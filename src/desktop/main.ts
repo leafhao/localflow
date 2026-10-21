@@ -9,6 +9,7 @@ import {
   clipboard,
 } from "electron";
 import { join, basename } from "node:path";
+import { randomUUID } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import {
   writeFileSync,
@@ -22,6 +23,16 @@ import { operations, type Operation } from "../core/model";
 
 let store: Store;
 let win: BrowserWindow | null = null;
+const activeNotifications = new Map<string, Notification>();
+function retainNotification(n: Notification) {
+  activeNotifications.set(n.id, n);
+  n.once("close", () => activeNotifications.delete(n.id));
+  n.once("failed", () => activeNotifications.delete(n.id));
+  // 保留近期通知对象，避免 GC 撤下通知；更早的记录仍保存在应用内收件箱。
+  if (activeNotifications.size > 200)
+    activeNotifications.delete(activeNotifications.keys().next().value!);
+  return n;
+}
 let pendingIssue: string | null = null;
 let showIssue: (() => void) | undefined;
 const issueFromURL = (url: string) => {
@@ -174,6 +185,12 @@ if (!app.requestSingleInstanceLock()) {
             shell.showItemInFolder(app.getAppPath());
             return true;
           }
+          if (operation === "notification_settings") {
+            await shell.openExternal(
+              "x-apple.systempreferences:com.apple.Notifications-Settings.extension",
+            );
+            return true;
+          }
           if (operation === "test_notification") {
             if (!Notification.isSupported())
               return {
@@ -181,27 +198,40 @@ if (!app.requestSingleInstanceLock()) {
               };
             return new Promise((resolve) => {
               let finished = false;
-              const done = (message: string) => {
+              const done = (message: string, status: string, id?: string) => {
                 if (!finished) {
                   finished = true;
-                  resolve({ message });
+                  resolve({ message, status, id });
                 }
               };
-              const n = new Notification({
-                title: "LocalFlow 提醒测试",
-                body: "本地系统通知测试",
-              });
-              n.on("show", () => done("系统通知已提交并显示"));
+              const n = retainNotification(
+                new Notification({
+                  id: `localflow-test:${randomUUID()}`,
+                  title: "LocalFlow 提醒测试",
+                  body: "本地系统通知测试",
+                }),
+              );
+              n.on("show", () =>
+                done(
+                  "系统通知已送达；若没有横幅，请检查通知样式或专注模式。",
+                  "delivered",
+                  n.id,
+                ),
+              );
               n.on("failed", (_event, error) =>
                 done(
-                  `系统通知未显示：${error}。请检查签名和 macOS 通知设置，通知收件箱仍可使用。`,
+                  `系统通知未显示：${error}。请在系统设置中允许 LocalFlow 通知，并使用完整打包版本。通知收件箱仍可使用。`,
+                  "failed",
+                  n.id,
                 ),
               );
               n.show();
               setTimeout(
                 () =>
                   done(
-                    "通知已提交，未收到显示回执；请检查 macOS 通知设置。通知收件箱始终可用。",
+                    "通知已提交，未收到送达回执；请检查 macOS 通知设置。通知收件箱始终可用。",
+                    "unknown",
+                    n.id,
                   ),
                 3000,
               );
@@ -318,10 +348,13 @@ if (!app.requestSingleInstanceLock()) {
             Notification.isSupported()
           )
             for (const item of notices) {
-              const n = new Notification({
-                title: item.data.title,
-                body: item.data.body,
-              });
+              const n = retainNotification(
+                new Notification({
+                  id: `localflow-due:${item.id}`,
+                  title: item.data.title,
+                  body: item.data.body,
+                }),
+              );
               n.on("failed", () => {});
               n.on("click", () => {
                 pendingIssue = item.data.issue_id;

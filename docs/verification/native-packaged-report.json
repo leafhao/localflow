@@ -2,7 +2,7 @@
   "passed": true,
   "runtime": {
     "packaged": true,
-    "version": "0.2.0",
+    "version": "0.2.1",
     "node": "24.22.0",
     "sqlite": "3.53.4",
     "notificationSupported": true,
@@ -10,10 +10,47 @@
     "loginAtStartup": false
   },
   "notificationResult": {
-    "message": "系统通知未显示：未能完成操作。（UNErrorDomain错误1。）。请检查签名和 macOS 通知设置，通知收件箱仍可使用。"
+    "message": "系统通知已送达；若没有横幅，请检查通知样式或专注模式。",
+    "status": "delivered",
+    "id": "localflow-test:b9080d15-feaf-4fd2-b1bd-a461b24dd9ca"
   },
+  "signature": {
+    "verified": true,
+    "identifier": "com.localflow.desktop",
+    "infoPlistBound": true,
+    "linkerOnly": false,
+    "type": "complete local ad-hoc app signature"
+  },
+  "checks": [
+    "complete app signature and bundle identity",
+    "real native test delivery receipt",
+    "startup due reminder persisted",
+    "test and due reminders in macOS Notification Center history",
+    "notification retained beyond request",
+    "real 60-second interval delivers newly due task",
+    "existing due task not duplicated on next interval",
+    "temporary workspace only"
+  ],
+  "deliveredNotifications": [
+    {
+      "id": "localflow-due:88f2bd40-1171-473f-bd99-74ea2c5e4913",
+      "title": "任务已逾期",
+      "body": "NOTICE-1 · 到期通知验证 1792585131328"
+    },
+    {
+      "id": "localflow-test:b9080d15-feaf-4fd2-b1bd-a461b24dd9ca",
+      "title": "LocalFlow 提醒测试",
+      "body": "本地系统通知测试"
+    },
+    {
+      "id": "localflow-due:ae760da0-f7b8-45db-bace-89c21f06cd79",
+      "title": "任务已逾期",
+      "body": "NOTICE-2 · 运行中到期验证 1792585132123"
+    }
+  ],
+  "scheduledReminderWaitMs": 59813,
   "notificationAuthorizationNotChanged": true,
   "loginSettingsNotChanged": true,
   "dataDirIsTemporary": true,
-  "note": "Notification result is the Electron receipt, not human confirmation of a visible banner. No OS permission was auto-granted."
+  "note": "Receipt plus Notification Center history verified. Visual banner still follows the user's notification style and Focus settings; no system permissions auto-granted."
 }

@@ -1,6 +1,6 @@
 {
   "verified_at": "2026-10-21",
-  "scope": "LocalFlow 0.2.0 Mac arm64 local trial",
+  "scope": "LocalFlow 0.2.1 Mac arm64 local trial",
   "typecheck_and_production_build": "passed",
   "core_and_mcp_tests": {
     "total": 28,
@@ -16,13 +16,25 @@
   "baseline_packaged_checks": 15,
   "project_delete_packaged_checks": 9,
   "final_data_validation_fix_recheck": "28 core/MCP tests and 21 expanded packaged flows passed",
-  "app_asar_sha256": "92efecca9e841bc60f67b1ed38645337f5ad12ea9348fe4d7652eb025fa607e8",
+  "app_asar_sha256": "b000f5b31ec21124cf77fc11fd64255540749eb1bc3ce752b048ee1a2501d843",
   "signing": {
-    "delivered": "Electron original ad-hoc linker signature; actual launch passed",
+    "delivered": "Complete local ad-hoc app bundle signature, com.localflow.desktop, Info.plist bound, deep/strict verification and real launch passed",
     "notarized": false,
-    "local_development_signature_attempt": "AMFI runtime rejection; discarded and rebuilt; system security settings not changed"
+    "developer_certificate_used": false,
+    "security_settings_changed": false,
+    "previous_failure": "0.2.0 retained only Electron linker signature; full app signature fixes local notifications"
   },
-  "system_notification": "Native request failed with UNErrorDomain 1. Visible system banner not verified; local inbox and due checks passed.",
+  "system_notification": {
+    "status": "passed",
+    "test_receipt": "delivered",
+    "native_history_confirmed": true,
+    "real_due_reminder_confirmed": true,
+    "real_60_second_interval_confirmed": true,
+    "daily_deduplication_confirmed": true,
+    "forced_gc_retention_confirmed": true,
+    "system_permission_settings_changed": false,
+    "visual_banner": "Depends on user notification style and Focus; no screenshot assertion"
+  },
   "login_launch": "UI implemented, native state read as disabled; user login settings not changed or reboot-tested",
   "codex_client_configuration": "Added enabled global localflow stdio entry after config backup; CLI read verified; SDK verified in temp data dir; active chat reload still required",
   "mcp_tool_count": 24,
@@ -48,5 +60,7 @@
       "total": 0
     },
     "note": "Current production dependency audit, not a security certification."
-  }
+  },
+  "native_notification_checks": 8,
+  "current_patch_validation": "0.2.1 production build, 28 core/MCP tests, 21 expanded packaged flows and 8 real native notification checks passed; original 15+9 regressions last verified on 0.2.0"
 }
