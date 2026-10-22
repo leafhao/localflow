@@ -12,10 +12,10 @@ description: "在 LocalFlow 中查看和管理本地项目、任务、公共工�
 优先发现当前实际可调用的 `localflow_*` MCP 工具（常见工具名见下文，客户端可能附加命名空间）。配置存在不代表本轮工具已经加载；不要循环重启或改配置。MCP 不可用时，使用本 Skill 的 CLI 备用入口：
 
 ```sh
-python3 /Users/longfeihao/.codex/skills/localflow/scripts/localflow.py resume --issue 本地任务编号
-python3 /Users/longfeihao/.codex/skills/localflow/scripts/localflow.py start
-python3 /Users/longfeihao/.codex/skills/localflow/scripts/localflow.py projects
-python3 /Users/longfeihao/.codex/skills/localflow/scripts/localflow.py context LFH-51
+python3 ~/.codex/skills/localflow/scripts/localflow.py resume --issue 本地任务编号
+python3 ~/.codex/skills/localflow/scripts/localflow.py start
+python3 ~/.codex/skills/localflow/scripts/localflow.py projects
+python3 ~/.codex/skills/localflow/scripts/localflow.py context LFH-51
 ```
 
 默认 App 根目录为 `~/workspace/localflow`，数据目录为 `~/Library/Application Support/LocalFlow`。尊重显式 `LOCALFLOW_HOME`、`LOCALFLOW_NODE`、`LOCALFLOW_DATA_DIR`；修改前核对目标工作区。CLI 入口使用参数数组传递 JSON，不把任务正文拼进 shell。更多字段和参数文件用法按需读 [references/operations.md](references/operations.md)。

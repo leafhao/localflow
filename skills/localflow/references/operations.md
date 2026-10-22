@@ -5,11 +5,11 @@
 ## CLI 备用入口
 
 ```sh
-python3 /Users/longfeihao/.codex/skills/localflow/scripts/localflow.py projects
-python3 /Users/longfeihao/.codex/skills/localflow/scripts/localflow.py context LFH-51
-python3 /Users/longfeihao/.codex/skills/localflow/scripts/localflow.py entity 文档UUID
-python3 /Users/longfeihao/.codex/skills/localflow/scripts/localflow.py call query_issues --input /绝对路径/query.json
-python3 /Users/longfeihao/.codex/skills/localflow/scripts/localflow.py call update_issue --input /绝对路径/update.json
+python3 ~/.codex/skills/localflow/scripts/localflow.py projects
+python3 ~/.codex/skills/localflow/scripts/localflow.py context LFH-51
+python3 ~/.codex/skills/localflow/scripts/localflow.py entity 文档UUID
+python3 ~/.codex/skills/localflow/scripts/localflow.py call query_issues --input /绝对路径/query.json
+python3 ~/.codex/skills/localflow/scripts/localflow.py call update_issue --input /绝对路径/update.json
 ```
 
 `--input -` 从 stdin 读取 JSON 对象；未提供 input 时为 `{}`。JSON 文件通过文件工具生成，避免 shell 对引号、反引号和 `$()` 的解释。结果 stdout 为 JSON，失败非零退出、stderr 为错误。不要自动安装依赖、构建 App 或修改客户端配置来完成普通任务管理。

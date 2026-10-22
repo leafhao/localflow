@@ -1,0 +1,54 @@
+# 开发说明
+
+## 项目约定
+
+以 [AGENTS.md](AGENTS.md) 为仓库工作约定，界面和文档使用中文，源代码使用 TypeScript。先了解 [技术调研](docs/01-research.md)、[实施计划](docs/02-plan.md)、[架构](docs/03-architecture.md) 与 [当前进度](docs/04-progress.md)。
+
+桌面 IPC、CLI、MCP 均调用统一 Store；不绕过校验直接修改数据库。保持单人本地优先，不默认接入云端、遥测或联网更新。修改源码不会授权同步或修改 Linear。
+
+## 安装与构建
+
+```sh
+npm ci
+npm run build
+npm test
+npm start
+```
+
+Node >=22.16。`build` 先做 TypeScript 检查，再构建桌面入口与 renderer；真实 MCP 测试依赖构建后的 dist。首次依赖安装需要联网，运行本地接口不需要网络服务。
+
+## 验证入口
+
+| 验证 | 命令 |
+|---|---|
+| SQLite 业务、上下文、记忆、真实 MCP | `npm test` |
+| 基础桌面 | `npm run test:desktop` |
+| 离线功能扩展 | `npm run test:offline` |
+| 公共上下文 | `npm run test:context` |
+| 节点记忆与会话 | `npm run test:memory` |
+| 主题与操作便捷性 | `node scripts/usability-smoke.mjs` |
+| 里程碑导航 | `node scripts/milestone-navigation-smoke.mjs` |
+| 项目删除 | `node scripts/project-delete-smoke.mjs` |
+| 已安装 Skill CLI | `python3 scripts/skill-smoke.py` |
+
+Skill 验证需要先按 [快速使用](docs/00-quick-start.md) 安装仓库自带 Skill。桌面流程会操作真实 Electron 窗口，需可用 macOS 桌面会话，按顺序执行，避免焦点/剪贴板相互干扰。
+
+打包后可指定实际可执行文件，验证 Electron 内置 Node/SQLite 与本地签名版本：
+
+```sh
+npm run package
+LOCALFLOW_APP_EXECUTABLE="$PWD/release/mac-arm64/LocalFlow.app/Contents/MacOS/LocalFlow" npm run test:memory
+```
+
+系统通知专项 `node scripts/native-smoke.mjs` 会实际发出系统提醒并等待真实定时检查，只在签名/通知相关改动需要时运行。脚本源码说明其验证范围。
+
+## 数据保护与交付
+
+- 测试只使用临时 LOCALFLOW_DATA_DIR，不能向正式工作区写入测试任务或记忆。
+- 数据库、真实附件、`.localflow` 归档、迁移快照、本地环境变量和签名私钥不提交。`assets/` 中受版本控制的是应用图标。
+- 不要将活动 SQLite 数据库放网络盘或实时同步盘；完整备份包含附件字节。
+- 业务改动运行 build/test，并按实际影响选择界面验证；文档整理检查链接、命令、版本和差异即可。
+- 每次交付更新进度文档，分别记录已实现、已验证、未验证和用户验收。保持历史失败证据和限制说明。
+- 不更改系统安全设置、不自动使用个人开发证书。打包保留完整本地 ad-hoc 签名与 deep/strict 验证。
+
+当前仓库为个人私有项目，尚未声明开源许可证。

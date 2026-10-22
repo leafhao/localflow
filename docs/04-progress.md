@@ -108,3 +108,7 @@ agent 新增 query_contexts、get_context、get_work_context 三个统一 Store 
 本轮生产构建与完整本地签名打包成功；核心及真实 MCP 45/45、已安装 Skill CLI 9/9、skill-creator 校验通过；新增打包记忆交互 15/15，原有公共上下文 11 项、离线扩展 21 项、便捷操作/主题 9 项回归通过。新包显示版本与 MCP 共用版本源。系统通知横幅未重跑，既有签名修复保留；MCP SDK 接通不代表本聊天工具目录已加载 LocalFlow，当前可走 Skill CLI 备用入口。
 
 正式工作区已额外备份，更新前后两项目、54 任务及业务快照内容哈希一致，没有测试记忆写入；实际已打开 0.5.0 记忆页。交付包仍在 release/mac-arm64/LocalFlow.app。细节及证据见 13-agent-memory.md、verification/memory-packaged-report.json、verification/memory-official-workspace.json。实现与隔离验证完成，真实记忆内容积累和用户试用验收待进行。
+
+## GitHub 仓库整理｜2026-10-22
+
+整理当前 README、快速使用、设计/历史文档索引、开发说明和版本记录；架构与使用手册更新到 0.5.0，Skill 示例移除个人机器绝对路径。补充本地数据、完整备份、环境文件、密钥和 Python 缓存忽略规则。源码保留既有提交历史，设计和验证材料随仓库归档；真实项目数据库、附件和原始迁移快照不进入 Git。发布前检查全部历史文本 blob 的常见凭据模式，未发现命中；这不是穷尽式安全认证。GitHub 目标为 leafhao/localflow，默认私有；实际创建与推送结果以本次交付核对为准。本轮仅整理文档与忽略规则，不改应用业务逻辑。

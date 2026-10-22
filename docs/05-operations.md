@@ -1,8 +1,8 @@
-# 使用、备份与 AI 接入（0.2）
+# 使用、备份与 Agent 接入（0.5.0）
 
 ## 打开与升级
 
-退出旧 LocalFlow（应用菜单 → 退出，关闭窗口不等于退出），双击 release/mac-arm64/LocalFlow.app。侧栏版本为 v0.2.1。已复制到其他位置的旧 App 需手动替换。工作区数据不放在源码里，更换 App 不删除数据。
+退出旧 LocalFlow（应用菜单 → 退出，关闭窗口不等于退出），双击 release/mac-arm64/LocalFlow.app。当前侧栏版本为 v0.5.0。已复制到其他位置的旧 App 需手动替换。工作区数据不放在源码里，更换 App 不删除数据。
 
 默认 `~/Library/Application Support/LocalFlow/localflow.sqlite`，附件在 assets，界面草稿在 desktop-profile。首次升级旧库会先保存 migrations/before-v2-*.sqlite。不要用旧版 App 打开升级后的库；需要回退时使用独立目录和升级前快照。`LOCALFLOW_DATA_DIR` 可指定独立目录，桌面与 CLI/MCP 必须保持一致。不要把活动数据库放同步盘或网络共享盘。
 
@@ -66,19 +66,19 @@ node dist/desktop/cli.cjs restore /绝对路径/backup.localflow 当前workspace
 
 ## Codex / MCP
 
-已在本机 Codex 全局配置添加 `localflow`，原 config.toml 同目录有 before-localflow 时间戳备份；未覆盖其他服务。命令及环境为：
+MCP 是可独立启动的 stdio 服务。将 Node 和仓库路径替换为本机绝对路径，按客户端要求登记；下面是服务配置内容示例，仓库不会自动修改客户端配置：
 
 ```json
 {
-  "command": "/opt/homebrew/bin/node",
-  "args": ["/Users/longfeihao/workspace/localflow/dist/desktop/mcp.cjs"],
-  "env": {"LOCALFLOW_DATA_DIR":"/Users/longfeihao/Library/Application Support/LocalFlow"}
+  "command": "/absolute/path/to/node",
+  "args": ["/absolute/path/to/localflow/dist/desktop/mcp.cjs"],
+  "env": {"LOCALFLOW_DATA_DIR":"/absolute/path/to/LocalFlow-data"}
 }
 ```
 
-配置读取已核对；真实 MCP SDK 在临时工作区完成握手/读写/重连测试。当前聊天已有的工具清单不会随文件配置立即更新，重载客户端/会话后再检查 `localflow`。这次没有通过新连接读写正式用户库。移动源码或 Node 后应同步修改配置路径。
+`LOCALFLOW_DATA_DIR` 应指向 App 实际使用的数据目录；不要把示例路径原样使用。真实 MCP SDK 在临时工作区完成了握手/读写/重连测试。配置文件存在不代表当前聊天已加载工具，保存配置后检查客户端实际可调用的工具；移动源码或 Node 后应同步修改路径。
 
-工作流：让 Codex 读取指定任务的 get_issue、handoff 和关联对话 → 执行已授权工作 → 回写成果路径、结果、下一步并加执行评论 → 进入 review → 用户验收后 done。发生冲突先重读比对，不拿新版本号强行覆盖旧内容。
+执行工作流：按当前聊天查 agent_sessions → agent_enter 读取继承与检查点 → 执行已授权工作 → 阶段结束/切换/交付前 agent_checkpoint 原子保存交接与成果并核对回执。状态变更另外使用任务接口；需验收时进入 review，不能自动替用户验收。发生上下文或版本冲突先重读合并，不拿新版本号强行覆盖旧内容。完整协议见 [Agent 记忆框架](13-agent-memory.md)。
 
 任务可复制 `localflow://issue/ID` 链接用于本机跳转；对话绑定保存网页或 Codex 对话链接，跨会话可复制续接指令。MCP 服务不要求 App 打开、不连接互联网；外部模型是否联网由客户端决定。App 不自动读取整段聊天，也不保证每个 AI 客户端都会遵守回写指令。
 
@@ -109,3 +109,10 @@ python3 ~/.codex/skills/localflow/scripts/localflow.py start --issue LFH-51
 项目页切到“里程碑”，点击卡片任意空白位置或标题即可进入关联任务列表，也支持聚焦后按 Enter/空格。顶部显示当前里程碑与“返回里程碑”，可组合未完成、搜索等筛选；新建任务默认归入当前里程碑。空里程碑仍可进入并新建任务。卡片上的编辑、删除操作不会触发进入。
 
 高级筛选新增里程碑选择（所有/未分配/指定），筛选条件可移除或保存到常用视图。切换到不包含该里程碑的项目会清除旧范围。CLI/MCP 的 query_issues.filters.milestone_id 也支持 UUID、none、all，旧视图默认为 all。列表默认显示未归档任务，归档任务仍通过“归档”勾选查看。
+
+
+## Agent 节点记忆与会话（0.5.0）
+
+左侧“Agent 与记忆”按项目管理项目/里程碑/任务节点资料，支持来源、复核日期、继承开关、草稿/确认/失效、历史版本和编辑草稿恢复。“继承预览”显示当前任务的有效依据，支持复制接续指令；“会话与检查点”可按任务、会话或成果搜索，区分已进入与检查点已保存。
+
+已安装 Skill 的执行接续可用 `python3 ~/.codex/skills/localflow/scripts/localflow.py resume --issue APP-1`，同一聊天后续 `resume` 恢复自身绑定。只读 `start` 不创建绑定。CLI 自动识别 CODEX_THREAD_ID；其他客户端显式提供独立会话标识。新聊天按指定目标读取最近检查点，不沿用别的聊天的全局“当前项目”。具体操作和边界见 [快速使用](00-quick-start.md) 与 [记忆框架](13-agent-memory.md)。

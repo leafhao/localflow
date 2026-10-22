@@ -4,3 +4,23 @@ release/
 output/
 *.sqlite*
 .DS_Store
+
+# Local runtime and exported workspace data
+*.localflow
+/data/
+/backups/
+/imports/
+/desktop-profile/
+
+# Local credentials and development caches
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.log
+__pycache__/
+*.py[cod]
+.venv/
