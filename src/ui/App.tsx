@@ -12,6 +12,7 @@ import {
   type Issue,
   type IssueInput,
   type Project,
+  type Milestone,
   type Operation,
 } from "../core/model";
 import { Advanced, screens } from "./Advanced";
@@ -245,6 +246,22 @@ export function App() {
     setArchived(false);
   };
   const project = state?.projects.find((p) => p.id === projectId);
+  const activeMilestone = state?.milestones.find(
+    (m) => m.id === filters.milestone_id,
+  );
+  useEffect(() => {
+    if (!state || ["all", "none"].includes(filters.milestone_id)) return;
+    const m = state.milestones.find((m) => m.id === filters.milestone_id);
+    if (!m || (projectId !== "all" && m.project_id !== projectId))
+      setFilters((f) => ({ ...f, milestone_id: "all" }));
+  }, [state, projectId, filters.milestone_id]);
+  const enterMilestone = (m: Milestone) => {
+    resetFilters();
+    setFilters(filterSchema.parse({ milestone_id: m.id }));
+    setProjectId(m.project_id);
+    setView("list");
+    setScreen("tasks");
+  };
   const tasks = useMemo(() => {
     const result = (state?.issues || []).filter((t) =>
       matches(
@@ -344,7 +361,8 @@ export function App() {
   };
   const createTask = () => {
     setScreen("tasks");
-    const id = project?.id || state?.projects[0]?.id;
+    const id =
+      activeMilestone?.project_id || project?.id || state?.projects[0]?.id;
     if (!id) {
       setProjectForm({
         name: "",
@@ -354,7 +372,10 @@ export function App() {
       });
       return;
     }
-    setEditor({ task: null, draft: newIssue(id) });
+    setEditor({
+      task: null,
+      draft: { ...newIssue(id), milestone_id: activeMilestone?.id || null },
+    });
     setLabelText("");
     setTab("detail");
     setError("");
@@ -664,7 +685,7 @@ export function App() {
             </button>
           )}
           <p title={state.dataDir}>{state.dataDir}</p>
-          <span className="version">v0.4.0 · 数据保存在这台电脑</span>
+          <span className="version">v0.4.1 · 数据保存在这台电脑</span>
         </div>
       </aside>
       <main className="workspace">
@@ -947,7 +968,35 @@ export function App() {
                 {archived ? "（归档）" : ""}
               </span>
             </div>
+            {activeMilestone && view !== "milestones" && (
+              <div className="milestone-navigation">
+                <button
+                  onClick={() => {
+                    resetFilters();
+                    setView("milestones");
+                  }}
+                >
+                  ← 返回里程碑
+                </button>
+                <strong>{activeMilestone.name}</strong>
+                <span className="muted">
+                  {activeMilestone.due_date
+                    ? `目标日期 ${activeMilestone.due_date}`
+                    : "未设置目标日期"}{" "}
+                  · {tasks.length} 个匹配任务
+                </span>
+              </div>
+            )}
             <div className="filter-summary">
+              {filters.milestone_id !== "all" && (
+                <button
+                  onClick={() =>
+                    setFilters({ ...filters, milestone_id: "all" })
+                  }
+                >
+                  里程碑：{activeMilestone?.name || "未分配"} ×
+                </button>
+              )}
               {search && (
                 <button onClick={() => setSearch("")}>搜索：{search} ×</button>
               )}
@@ -1011,6 +1060,7 @@ export function App() {
               {(search ||
                 status !== "all" ||
                 archived ||
+                filters.milestone_id !== "all" ||
                 filters.priority >= 0 ||
                 filters.label ||
                 filters.assignee_id !== "all" ||
@@ -1174,6 +1224,29 @@ export function App() {
             </div>
             {showFilters && (
               <div className="advanced-filters">
+                <label>
+                  里程碑
+                  <select
+                    aria-label="里程碑筛选"
+                    value={filters.milestone_id}
+                    onChange={(e) =>
+                      setFilters({ ...filters, milestone_id: e.target.value })
+                    }
+                  >
+                    <option value="all">所有里程碑</option>
+                    <option value="none">未分配里程碑</option>
+                    {state.milestones
+                      .filter(
+                        (m) =>
+                          projectId === "all" || m.project_id === projectId,
+                      )
+                      .map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.name}
+                        </option>
+                      ))}
+                  </select>
+                </label>
                 <label>
                   优先级
                   <select
@@ -1499,7 +1572,23 @@ export function App() {
                       ),
                       done = items.filter(isClosed).length;
                     return (
-                      <article key={m.id} className="milestone-card">
+                      <article
+                        key={m.id}
+                        className="milestone-card milestone-interactive"
+                        role="button"
+                        tabIndex={0}
+                        aria-label={`查看里程碑 ${m.name}`}
+                        onClick={() => enterMilestone(m)}
+                        onKeyDown={(e) => {
+                          if (
+                            e.target === e.currentTarget &&
+                            ["Enter", " "].includes(e.key)
+                          ) {
+                            e.preventDefault();
+                            enterMilestone(m);
+                          }
+                        }}
+                      >
                         <div>
                           <span className="eyebrow">
                             {
@@ -1507,8 +1596,16 @@ export function App() {
                                 ?.name
                             }
                           </span>
-                          <h3>{m.name}</h3>
-                          <div className="row-actions">
+                          <h3>
+                            {m.name}{" "}
+                            <span className="milestone-open-hint">
+                              查看任务 →
+                            </span>
+                          </h3>
+                          <div
+                            className="row-actions"
+                            onClick={(e) => e.stopPropagation()}
+                          >
                             <button onClick={() => setMilestoneForm({ ...m })}>
                               编辑里程碑
                             </button>

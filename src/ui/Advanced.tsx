@@ -751,7 +751,7 @@ export function Advanced({
             </button>
           </div>
           <p className="section-note">
-            版本 0.4.0 · 本地离线运行。离线环境可用新 App
+            版本 0.4.1 · 本地离线运行。离线环境可用新 App
             文件手动替换更新；不启用联网自动更新。关闭窗口保留后台提醒，使用应用菜单“退出”结束进程。
           </p>
         </>

@@ -490,3 +490,31 @@ test("排除已关闭状态可保存为视图并由查询复用，旧视图默�
     f.cleanup();
   }
 });
+
+test("里程碑筛选支持具体归属与未分配，旧视图不限制里程碑", () => {
+  const f = fixture();
+  try {
+    const m = f.store.call("create_milestone", {
+      project_id: f.project.id,
+      name: "交付",
+    }) as Milestone;
+    task(f.store, f.project, "已归属", { milestone_id: m.id });
+    task(f.store, f.project, "未分配");
+    assert.equal(
+      f.store.call("query_issues", { filters: { milestone_id: m.id } }).total,
+      1,
+    );
+    assert.equal(
+      f.store.call("query_issues", { filters: { milestone_id: "none" } })
+        .items[0].title,
+      "未分配",
+    );
+    assert.equal(
+      f.store.call("query_issues", { filters: { project_id: f.project.id } })
+        .total,
+      2,
+    );
+  } finally {
+    f.cleanup();
+  }
+});

@@ -107,6 +107,7 @@ export const milestoneInput = z
   })
   .strict();
 export const filterSchema = z.object({
+  milestone_id: z.string().default("all"),
   exclude_statuses: z.array(z.string()).default([]),
   project_id: z.string().default("all"),
   status: z.string().default("all"),
@@ -377,6 +378,9 @@ export function matches(i: Issue, f: Filters, today: string) {
     i.archived === f.archived &&
     (f.project_id === "all" || i.project_id === f.project_id) &&
     (f.status === "all" || i.status === f.status) &&
+    (!f.milestone_id ||
+      f.milestone_id === "all" ||
+      (i.milestone_id || "none") === f.milestone_id) &&
     (f.priority < 0 || i.priority === f.priority) &&
     (!f.label || i.labels.includes(f.label)) &&
     (f.assignee_id === "all" || (i.assignee_id || "none") === f.assignee_id) &&

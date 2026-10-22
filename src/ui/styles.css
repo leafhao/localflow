@@ -2002,3 +2002,35 @@ p {
     gap: 10px;
   }
 }
+.milestone-interactive {
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    border-color 0.15s;
+}
+.milestone-interactive:hover {
+  background: var(--c-20222e);
+  border-color: var(--c-595575);
+}
+.milestone-open-hint {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--c-b1a1ff);
+  margin-left: 12px;
+  white-space: nowrap;
+}
+.milestone-navigation {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 12px 24px 0;
+  padding: 12px;
+  border: 1px solid var(--c-303440);
+  border-radius: 8px;
+  background: var(--c-191b23);
+}
+.milestone-navigation button {
+  font-size: 11px;
+  padding: 5px 8px;
+}

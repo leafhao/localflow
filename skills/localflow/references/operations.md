@@ -38,6 +38,8 @@ python3 /Users/longfeihao/.codex/skills/localflow/scripts/localflow.py call upda
 | create_milestone | `{"project_id":"项目UUID","name":"里程碑","due_date":"2026-12-31"}` |
 | update_milestone | `{"id":"里程碑UUID","milestone":{"project_id":"项目UUID","name":"新名称","due_date":""}}` |
 
+查询 `query_issues.filters.milestone_id` 可用具体里程碑 UUID、`none`（未分配）或 `all`（默认不限），可与项目、状态、搜索组合。
+
 任务 patch 可用：title、description、status、priority、labels、due_date、start_date、parent_id、milestone_id、cycle_id、blocked_by、related_ids、duplicate_of、assignee_id、estimate、checks、handoff、archived。关系字段用本地 UUID。UI 显示名称不等于状态 ID。
 
 优先级：0 紧急、1 高、2 普通、3 低。没有 Linear 的独立 No priority 值。日期为 YYYY-MM-DD；空日期 `""`，无负责人/父任务等为 null。
