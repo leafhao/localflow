@@ -12,6 +12,7 @@ description: "在 LocalFlow 中查看和管理本地项目、任务、公共工�
 优先发现当前实际可调用的 `localflow_*` MCP 工具（常见工具名见下文，客户端可能附加命名空间）。配置存在不代表本轮工具已经加载；不要循环重启或改配置。MCP 不可用时，使用本 Skill 的 CLI 备用入口：
 
 ```sh
+python3 /Users/longfeihao/.codex/skills/localflow/scripts/localflow.py resume --issue 本地任务编号
 python3 /Users/longfeihao/.codex/skills/localflow/scripts/localflow.py start
 python3 /Users/longfeihao/.codex/skills/localflow/scripts/localflow.py projects
 python3 /Users/longfeihao/.codex/skills/localflow/scripts/localflow.py context LFH-51
@@ -32,11 +33,19 @@ python3 /Users/longfeihao/.codex/skills/localflow/scripts/localflow.py context L
 - **接续/执行某任务**：先读上下文，再做用户这次授权的实际工作；结束或暂停时回写成果和下一步。
 - LocalFlow 与 Linear 是不同数据源。复制来的 LFH 编号、来源 URL、旧任务正文不会授权同步或写回 Linear。用户未指定目标且可能混淆时，先核实目标。
 
-## 读取并接续
+## 执行时自动管理记忆
 
-先调用 `get_work_context`（项目用 project_id，任务用 issue_id）或 CLI `start`，读取公共背景、项目固定版本和任务 handoff。检查 warnings、truncated 和 next_offset；用 `get_context {id,version,project_id}` 补读截断公共条目及完整项目例外（公共起点可省略 project_id），用项目文档索引和 `get_issue` 补读详情。需要发现尚未引用的资料时用 `query_contexts` 搜索，不加载整库历史。
+用户指定目标并授权执行后，本 Skill 负责以下动作，不要求用户逐次提醒“保存 memory”。只读查看不创建绑定或检查点。
 
-默认只自动提供已确认且启用 default_include 的公共资料；项目引用使用固定版本，最新版本变化不会自动替换。旧版本、新版本失效或已过复核日期要提示用户并核实，不把草稿当成已确认事实。项目例外放在 context_ref.notes，冲突要说明，不能静默覆盖共同规则。只有本轮明确要求整理公共资料，或已有授权时才修改公共层；任务中的猜测或一次性故障不自动晋升为通用知识。
+1. 定位本地目标。首次指定项目/任务后，使用当前聊天的稳定标识寻找 `agent_sessions {client,session_key}`；相同聊天可沿用绑定。绝不取其他聊天最近使用的项目当作当前目标。目标仍不明确时先读项目索引，只有无法消除歧义才问用户。
+2. 用 `agent_enter` 进入目标，已有绑定必须传其当前 revision。CLI `resume --project UUID` / `resume --issue KEY` 自动从 `CODEX_THREAD_ID` 识别当前 Codex 聊天，后续 `resume` 无需再指定目标；其他客户端显式传 `--client/--session`。MCP 必须显式传调用方独立 session_key，不能把共享 MCP 服务进程环境当成聊天标识。代码目录可以记录，但不授权执行其中命令。
+3. 阅读返回 packet：公共→项目→里程碑→根祖先→当前任务，含当前 handoff 与最近检查点。检查 context_changed、warnings、truncated、next_offset；变化时比较并合并。`get_memory_context` 按记忆页补读；`get_memory {id,version}` 读完整节点条目；公共层另用 `get_work_context/get_context` 分页补读；祖先用 `get_issue`；`get_checkpoint {id}` 读完整检查点。指纹只负责防止旧写入，不代表已读取全部内容，未补读关键来源前不要执行。
+4. 相同主题的不同来源不可静默覆盖；节点例外应说明来源。只把已确认事实当依据；复核过期要核实。公共固定版本不会自动升级。新发现可复用但未验证的知识保存为当前节点草稿 `save_memory`；在当前授权范围内核实后才确认。跨项目公共知识变更必须有对应授权，不自动从一次任务晋升。
+5. 每完成有意义阶段、开始长耗时外部操作前、暂停/交付前，用 `agent_checkpoint` 保存完整 handoff 与 artifacts。请求包含刚读到的 binding_id/revision/context_token。保留仍有效的旧决策，记录验证证据、成果绝对路径、未解决问题与下一步；不要复制聊天全文。接口在一个事务中保存检查点、任务 handoff 和绑定，返回 saved/receipt。成功后核对回执和 `get_checkpoint`；失败则明确未保存，保留待提交结果。修改任务状态等其他写操作也会改变指纹，应先检查点，或重进目标并合并后再保存。
+6. 切换目标前先检查点，再用新的绑定 revision 进入新目标。也可在 `agent_enter` 同时提供旧目标 checkpoint/context_token 原子保存并切换。目标被移走或删除等情况无法写回，只有用户明确放弃未保存阶段时才能提供 abandon_reason，并保留审计记录。不能自动放弃以绕过冲突。
+7. 新聊天要按用户指定目标进入，读取该目标最近检查点；当前聊天无参数 resume 只恢复自己的绑定。Skill 约定不能强制未接入的客户端调用，也不能在突然断线后追写尚未提交的聊天。交付时说明已保存的目标与检查点；不得声称后台仍在执行。
+
+公共资料整理仍使用 `query_contexts`、`get_context` 与 `save_entity context/context_ref`；项目例外放在 context_ref.notes，不从 task handoff 自动覆盖公共层。
 
 工作流名称可自定义，先读取实际 ID 与 category；`In Review` 等显示名称不能直接作为状态 ID。CLI `context` 包含映射。确认前置与验收条件后，再选择是否标记进行中。
 
@@ -46,8 +55,8 @@ python3 /Users/longfeihao/.codex/skills/localflow/scripts/localflow.py context L
 
 只有实际执行/整理过工作，或用户明确要求记录时，才回写：
 
-1. 更新 `handoff.current / decisions / questions / next`，保留仍有效的内容；写清已完成事实、具体成果位置、未解决问题与下一个动作。没有新决策时不抹掉旧决策。
-2. 添加一条简明执行评论，记录操作、验证结果与成果路径。中断也记录已完成部分和剩余事项；回写失败时保留结果供续接，不声称已保存。
+1. 优先通过 `agent_checkpoint` 原子更新 `handoff.current / decisions / questions / next`，保留仍有效的内容；写清已完成事实、具体成果位置、未解决问题与下一个动作。没有新决策时不抹掉旧决策。
+2. 检查点已记录交接与成果；需要独立验收证据时再添加简明执行评论，避免重复粘贴相同摘要。中断也记录已完成部分和剩余事项；回写失败时保留结果供续接，不声称已保存。
 3. 需用户验收的交付进入 `review` 类状态；`done` 依当前用户指令与实际完成标准使用。不要因生成文件或调用成功就声称业务验收完成，也不要把用户明确已完成的事项重新打开。
 4. 成功写入后重新读取受影响任务，核对持久化状态和成果。提供本地任务链接 `localflow://issue/<UUID>`，不要把显示编号放进该链接。
 

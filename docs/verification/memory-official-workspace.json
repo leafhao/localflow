@@ -1,0 +1,18 @@
+{
+  "version": "0.5.0",
+  "verified_at": "2026-10-22T02:16:18.748496+00:00",
+  "before": {
+    "projects": 2,
+    "tasks": 54,
+    "new_memory_records": 0,
+    "content_sha256": "f969c409fa5299d7797c504840508471eabac74c0ab2ffc2ba90a48372140781"
+  },
+  "after": {
+    "projects": 2,
+    "tasks": 54,
+    "new_memory_records": 0,
+    "content_sha256": "f969c409fa5299d7797c504840508471eabac74c0ab2ffc2ba90a48372140781"
+  },
+  "business_data_unchanged": true,
+  "note": "正式工作区只读核对；所有测试写入临时目录。"
+}

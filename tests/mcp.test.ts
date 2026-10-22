@@ -154,8 +154,73 @@ test(
         ).isError,
         true,
       );
+      const memory = parse(
+        await call("save_memory", {
+          data: {
+            project_id: p.id,
+            scope: "issue",
+            node_id: t.id,
+            title: "MCP 节点约定",
+            body: "沿用本地数据",
+            status: "confirmed",
+          },
+        }),
+      );
+      const entered = parse(
+        await call("agent_enter", {
+          client: "sdk",
+          session_key: "isolated-chat",
+          issue_id: t.id,
+        }),
+      );
+      assert.equal(entered.packet.memories[0].id, memory.id);
+      const saved = parse(
+        await call("agent_checkpoint", {
+          binding_id: entered.binding.id,
+          revision: entered.binding.revision,
+          context_token: entered.packet.context_token,
+          handoff: updated.handoff,
+          artifacts: ["/tmp/mcp-output.md"],
+        }),
+      );
+      assert.equal(saved.saved, true);
+      assert.equal(
+        parse(await call("get_checkpoint", { id: saved.checkpoint.id })).data
+          .artifacts[0],
+        "/tmp/mcp-output.md",
+      );
+      assert.equal(
+        (
+          await call("agent_checkpoint", {
+            binding_id: entered.binding.id,
+            revision: 1,
+            context_token: entered.packet.context_token,
+            handoff: updated.handoff,
+          })
+        ).isError,
+        true,
+      );
       await client.close();
       client = await connect();
+      const sessions = parse(
+        await call("agent_sessions", {
+          client: "sdk",
+          session_key: "isolated-chat",
+        }),
+      );
+      assert.equal(
+        sessions.items[0].data.last_checkpoint_id,
+        saved.checkpoint.id,
+      );
+      const restored = parse(
+        await call("agent_enter", {
+          client: "sdk",
+          session_key: "isolated-chat",
+          revision: saved.binding.revision,
+        }),
+      );
+      assert.equal(restored.packet.latest_checkpoint.id, saved.checkpoint.id);
+
       assert.equal(parse(await call("state")).issues[0].status, "review");
       const disposable = parse(
         await call("create_project", { name: "MCP 临时项目", prefix: "TEMP" }),

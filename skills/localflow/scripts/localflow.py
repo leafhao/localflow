@@ -15,6 +15,7 @@ OPERATIONS = {
     "trash_issues", "restore_issues", "copy_issue", "move_issues", "save_entity",
     "delete_entity", "update_settings", "undo", "reorder_issues", "purge_issues", "tick",
     "get_work_context", "get_context", "query_contexts",
+    "get_memory_context", "get_memory", "get_checkpoint", "save_memory", "agent_sessions", "agent_enter", "agent_checkpoint",
 }
 
 
@@ -35,6 +36,15 @@ def main():
     start.add_argument("--offset", type=int, default=0)
     start.add_argument("--limit", type=int, default=12)
     start.add_argument("--max-chars", type=int, default=24000)
+    resume = commands.add_parser("resume", help="进入或恢复当前聊天的目标，自动识别 Codex 会话")
+    resume.add_argument("--project")
+    resume.add_argument("--issue")
+    resume.add_argument("--session", default=os.environ.get("CODEX_THREAD_ID"))
+    resume.add_argument("--client", default="codex")
+    resume.add_argument("--directory", default="")
+    resume.add_argument("--abandon-reason", help="仅用户明确放弃未保存阶段时使用")
+    checkpoint = commands.add_parser("checkpoint", help="保存当前会话检查点，输入必须含绑定版本和指纹")
+    checkpoint.add_argument("--input", required=True)
     context = commands.add_parser("context", help="指定任务及其接续上下文")
     context.add_argument("id")
     entity = commands.add_parser("entity", help="读取一份文档或其他实体")
@@ -78,6 +88,21 @@ def main():
             if not isinstance(payload, dict):
                 raise RequestError("载荷必须是 JSON 对象")
         return request(args.operation, payload)
+
+    if args.command == "checkpoint":
+        source = sys.stdin.read() if args.input == "-" else Path(args.input).expanduser().read_text(encoding="utf-8")
+        return request("agent_checkpoint", json.loads(source))
+
+    if args.command == "resume":
+        if not args.session:
+            raise RequestError("无法识别当前聊天；请用 --session 提供当前客户端内唯一会话 ID")
+        found = request("agent_sessions", {"client": args.client, "session_key":args.session})["items"]
+        payload = {"client":args.client,"session_key":args.session,"directory":args.directory}
+        if args.project: payload["project_id"] = args.project
+        if args.issue: payload["issue_id"] = args.issue
+        if args.abandon_reason: payload["abandon_reason"] = args.abandon_reason
+        if found: payload["revision"] = found[0]["revision"]
+        return request("agent_enter", payload)
 
     if args.command == "start":
         payload = {"query":args.query, "offset":args.offset, "limit":args.limit, "max_chars":args.max_chars}

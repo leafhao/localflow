@@ -144,7 +144,90 @@ export const workContextInput = z
     max_chars: z.number().int().min(4000).max(100000).default(24000),
   })
   .strict();
+export const nodeMemoryContent = z
+  .object({
+    project_id: key,
+    scope: z.enum(["project", "milestone", "issue"]),
+    node_id: key,
+    title: z.string().trim().min(1).max(200),
+    body: text.default(""),
+    category: z
+      .enum(["fact", "decision", "constraint", "question"])
+      .default("fact"),
+    status: z.enum(["draft", "confirmed", "deprecated"]).default("draft"),
+    inherit: z.boolean().default(true),
+    sources: z.array(z.string().min(1).max(2000)).max(20).default([]),
+    review_date: dateSchema,
+  })
+  .strict();
+export const checkpointContent = z
+  .object({
+    handoff: handoffSchema,
+    artifacts: z.array(z.string().min(1).max(2000)).max(30).default([]),
+  })
+  .strict();
+export const agentEnterInput = z
+  .object({
+    client: z.string().trim().min(1).max(100),
+    session_key: z.string().trim().min(1).max(300),
+    project_id: key.optional(),
+    issue_id: key.optional(),
+    directory: z.string().max(2000).default(""),
+    revision: z.number().int().positive().optional(),
+    checkpoint: checkpointContent.optional(),
+    abandon_reason: z.string().trim().min(1).max(2000).optional(),
+    context_token: key.optional(),
+  })
+  .strict();
+export const agentCheckpointInput = z
+  .object({
+    binding_id: key,
+    revision: z.number().int().positive(),
+    context_token: key,
+    ...checkpointContent.shape,
+  })
+  .strict();
+export const memoryContextInput = z
+  .object({
+    project_id: key.optional(),
+    issue_id: key.optional(),
+    offset: z.number().int().min(0).default(0),
+    limit: z.number().int().min(1).max(50).default(12),
+    max_chars: z.number().int().min(8000).max(100000).default(24000),
+  })
+  .strict();
 export const entitySchemas = {
+  memory: nodeMemoryContent,
+  memory_version: z
+    .object({
+      project_id: key,
+      memory_id: key,
+      version: z.number().int().positive(),
+      content: nodeMemoryContent,
+      saved_at: z.string().datetime(),
+    })
+    .strict(),
+  agent_binding: z
+    .object({
+      client: key,
+      session_key: key,
+      project_id: key,
+      issue_id: key.nullable(),
+      directory: z.string(),
+      context_token: key,
+      checkpointed: z.boolean(),
+      last_checkpoint_id: key.nullable(),
+    })
+    .strict(),
+  agent_checkpoint: z
+    .object({
+      project_id: key,
+      issue_id: key.nullable(),
+      binding_id: key,
+      context_token: key,
+      ...checkpointContent.shape,
+    })
+    .strict(),
   context: contextContent,
   context_version: z
     .object({
@@ -362,6 +445,13 @@ export const operations = [
   "query_contexts",
   "get_context",
   "get_work_context",
+  "get_memory_context",
+  "get_memory",
+  "get_checkpoint",
+  "save_memory",
+  "agent_enter",
+  "agent_checkpoint",
+  "agent_sessions",
   "restore_snapshot",
 ] as const;
 export type Operation = (typeof operations)[number];

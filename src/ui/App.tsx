@@ -1,3 +1,5 @@
+import { appVersion } from "../core/version";
+import { AgentMemory } from "./AgentMemory";
 import { WorkContext } from "./WorkContext";
 import { TimeTracker } from "./TimeTracker";
 import { useEffect, useMemo, useState } from "react";
@@ -520,7 +522,7 @@ export function App() {
         </div>
         <div className="nav-label">工作区</div>
         <button
-          className={`nav-item ${projectId === "all" ? "selected" : ""}`}
+          className={`nav-item ${screen === "tasks" && projectId === "all" ? "selected" : ""}`}
           onClick={() => {
             setScreen("tasks");
             setProjectId("all");
@@ -685,7 +687,7 @@ export function App() {
             </button>
           )}
           <p title={state.dataDir}>{state.dataDir}</p>
-          <span className="version">v0.4.1 · 数据保存在这台电脑</span>
+          <span className="version">v{appVersion} · 数据保存在这台电脑</span>
         </div>
       </aside>
       <main className="workspace">
@@ -726,7 +728,9 @@ export function App() {
           </div>
         </header>
         <TimeTracker state={state} refresh={refresh} compact />
-        {screen === "work_context" ? (
+        {screen === "agent_memory" ? (
+          <AgentMemory state={state} refresh={refresh} projectId={projectId} />
+        ) : screen === "work_context" ? (
           <WorkContext
             state={state}
             refresh={refresh}

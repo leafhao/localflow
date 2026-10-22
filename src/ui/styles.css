@@ -2034,3 +2034,17 @@ p {
   font-size: 11px;
   padding: 5px 8px;
 }
+
+.memory-json {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 480px;
+  overflow: auto;
+}
+.agent-memory .feature-card {
+  margin-bottom: 12px;
+  overflow-wrap: anywhere;
+}
+.agent-memory .context-filters {
+  flex-wrap: wrap;
+}

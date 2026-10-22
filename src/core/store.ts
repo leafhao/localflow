@@ -1,3 +1,9 @@
+import {
+  memoryContext,
+  memoryRecord,
+  memoryTarget,
+  validateMemoryNode,
+} from "./memory";
 import { contextRecord, queryContexts, workContext } from "./context";
 import { DatabaseSync, backup } from "node:sqlite";
 import {
@@ -16,6 +22,9 @@ import { randomUUID, createHash } from "node:crypto";
 import { zipSync, unzipSync, strToU8, strFromU8 } from "fflate";
 import { z } from "zod";
 import {
+  agentEnterInput,
+  agentCheckpointInput,
+  nodeMemoryContent,
   issueInput,
   projectInput,
   milestoneInput,
@@ -342,6 +351,14 @@ export class Store {
         content: old.data,
         saved_at: old.updated_at,
       });
+    if (kind === "memory" && old)
+      this.putEntity("memory_version", {
+        project_id: old.data.project_id,
+        memory_id: old.id,
+        version: old.revision,
+        content: old.data,
+        saved_at: old.updated_at,
+      });
     if (old)
       this.db
         .prepare(
@@ -479,6 +496,41 @@ export class Store {
       throw new Error("已有正在运行的计时，请先停止当前计时");
     for (const e of entities) {
       const d = e.data;
+      if (
+        e.kind === "agent_binding" &&
+        entities.some(
+          (x) =>
+            x.kind === "agent_binding" &&
+            x.id !== e.id &&
+            x.data.client === d.client &&
+            x.data.session_key === d.session_key,
+        )
+      )
+        throw new Error("会话绑定重复");
+      if (e.kind === "memory_version") {
+        const current = entities.find(
+          (x) => x.kind === "memory" && x.id === d.memory_id,
+        );
+        if (
+          !current ||
+          d.version >= current.revision ||
+          current.data.project_id !== d.project_id ||
+          d.content.project_id !== d.project_id ||
+          current.data.node_id !== d.content.node_id ||
+          current.data.scope !== d.content.scope
+        )
+          throw new Error("历史记忆版本无效");
+        if (
+          entities.some(
+            (x) =>
+              x.kind === "memory_version" &&
+              x.id !== e.id &&
+              x.data.memory_id === d.memory_id &&
+              x.data.version === d.version,
+          )
+        )
+          throw new Error("历史记忆版本重复");
+      }
       if (e.kind === "context_ref") {
         contextRecord(entities, d.context_id, d.version);
         if (
@@ -751,6 +803,44 @@ export class Store {
   call(operation: Operation, input: unknown = {}, actor = "用户"): any {
     z.string().trim().min(1).max(100).parse(actor);
     if (operation === "state") return this.state();
+    if (operation === "get_memory_context")
+      return memoryContext(this.state(), input);
+    if (operation === "get_checkpoint") {
+      const q = z.object({ id: z.string() }).strict().parse(input);
+      const item = this.entities().find(
+        (e) => e.kind === "agent_checkpoint" && e.id === q.id,
+      );
+      if (!item) throw new Error("检查点不存在");
+      return item;
+    }
+    if (operation === "get_memory") return memoryRecord(this.state(), input);
+    if (operation === "agent_sessions") {
+      const q = z
+        .object({
+          client: z.string().optional(),
+          session_key: z.string().optional(),
+          project_id: z.string().optional(),
+          offset: z.number().int().min(0).default(0),
+          limit: z.number().int().min(1).max(100).default(30),
+        })
+        .strict()
+        .parse(input);
+      const all = this.entities()
+        .filter(
+          (e) =>
+            e.kind === "agent_binding" &&
+            (!q.client || e.data.client === q.client) &&
+            (!q.session_key || e.data.session_key === q.session_key) &&
+            (!q.project_id || e.data.project_id === q.project_id),
+        )
+        .sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+      return {
+        total: all.length,
+        items: all.slice(q.offset, q.offset + q.limit),
+        next_offset:
+          q.offset + q.limit < all.length ? q.offset + q.limit : null,
+      };
+    }
     if (operation === "query_contexts")
       return queryContexts(this.state(), input);
     if (operation === "get_work_context")
@@ -813,6 +903,118 @@ export class Store {
         before = this.snapshot();
       let result: any;
       switch (operation) {
+        case "save_memory": {
+          const q = z
+            .object({
+              id: z.string().optional(),
+              revision: z.number().int().positive().optional(),
+              data: nodeMemoryContent,
+            })
+            .strict()
+            .parse(input);
+          const old = this.entities().find((e) => e.id === q.id);
+          if (!old || q.data.status !== "deprecated")
+            validateMemoryNode(this.snapshot(), q.data);
+          if (
+            old &&
+            (old.data.project_id !== q.data.project_id ||
+              old.data.scope !== q.data.scope ||
+              old.data.node_id !== q.data.node_id)
+          )
+            throw new Error("记忆作用域不可修改，请另建条目");
+          result = this.putEntity("memory", q.data, q.id, q.revision);
+          this.event(null, "保存节点记忆", actor, { id: result.id });
+          break;
+        }
+        case "agent_enter": {
+          const q = agentEnterInput.parse(input);
+          const old = this.entities().find(
+            (e) =>
+              e.kind === "agent_binding" &&
+              e.data.client === q.client &&
+              e.data.session_key === q.session_key,
+          );
+          if (!old && q.revision)
+            throw new Error("会话绑定已失效，请重新定位目标");
+          if (old && old.revision !== q.revision)
+            throw new Error("会话版本冲突，请先读取 agent_sessions");
+          const target = memoryTarget(this.snapshot(), {
+            project_id:
+              q.project_id || (!q.issue_id ? old?.data.project_id : undefined),
+            issue_id:
+              q.issue_id ||
+              (!q.project_id ? old?.data.issue_id : undefined) ||
+              undefined,
+          });
+          const changed =
+            !!old &&
+            (old.data.project_id !== target.project.id ||
+              old.data.issue_id !== (target.issue?.id || null));
+          let binding = old;
+          if (q.checkpoint) {
+            if (!old || !q.context_token)
+              throw new Error("保存旧目标需会话和上下文指纹");
+            binding = this.saveCheckpoint(
+              old,
+              { ...q.checkpoint, context_token: q.context_token },
+              actor,
+            ).binding;
+          }
+          if (changed && !binding!.data.checkpointed && !q.abandon_reason)
+            throw new Error(
+              "切换前请保存当前目标检查点；目标已失效时可明确说明 abandon_reason 放弃未保存阶段",
+            );
+          if (q.abandon_reason) {
+            if (!changed || q.checkpoint)
+              throw new Error("放弃原因仅用于切换且不能同时保存检查点");
+            this.event(null, "明确放弃会话未保存阶段", actor, {
+              binding_id: old!.id,
+              reason: q.abandon_reason,
+              from_project: old!.data.project_id,
+              from_issue: old!.data.issue_id,
+            });
+          }
+          const packet = memoryContext(this.snapshot(), {
+            project_id: target.project.id,
+            issue_id: target.issue?.id,
+          });
+          result = {
+            context_changed:
+              !!old &&
+              !changed &&
+              old.data.context_token !== packet.context_token,
+            binding: this.putEntity(
+              "agent_binding",
+              {
+                client: q.client,
+                session_key: q.session_key,
+                project_id: target.project.id,
+                issue_id: target.issue?.id || null,
+                directory:
+                  q.directory || (changed ? "" : old?.data.directory || ""),
+                context_token: packet.context_token,
+                checkpointed: false,
+                last_checkpoint_id: changed
+                  ? null
+                  : binding?.data.last_checkpoint_id || null,
+              },
+              binding?.id,
+              binding?.revision,
+            ),
+            packet,
+          };
+          break;
+        }
+        case "agent_checkpoint": {
+          const q = agentCheckpointInput.parse(input),
+            binding = this.entities().find(
+              (e) => e.id === q.binding_id && e.kind === "agent_binding",
+            );
+          if (!binding || binding.revision !== q.revision)
+            throw new Error("会话版本冲突，请重新进入目标");
+          result = this.saveCheckpoint(binding, q, actor);
+          break;
+        }
         case "create_project": {
           const p = projectInput.parse(input);
           result = { ...p, id: id(), next_number: 1, created_at: now() };
@@ -1257,6 +1459,15 @@ export class Store {
             .parse(d.kind);
           if (kind === "attachment")
             throw new Error("附件请使用文件选择入口导入");
+          if (
+            [
+              "memory",
+              "memory_version",
+              "agent_binding",
+              "agent_checkpoint",
+            ].includes(kind)
+          )
+            throw new Error("记忆和会话请使用专用接口");
           if (kind === "context_version")
             throw new Error("历史版本由系统保存，不可直接修改");
           result = this.putEntity(
@@ -1287,6 +1498,15 @@ export class Store {
           if (!e) throw new Error("记录不存在");
           if (e.revision !== d.revision)
             throw new Error("版本冲突：记录已更新");
+          if (
+            [
+              "memory",
+              "memory_version",
+              "agent_binding",
+              "agent_checkpoint",
+            ].includes(e.kind)
+          )
+            throw new Error("记忆请标记失效，历史和会话不可直接删除");
           if (e.kind === "context_version")
             throw new Error("历史版本不可单独删除");
           if (e.kind === "context") {
@@ -1418,6 +1638,66 @@ export class Store {
       if (hash(before) !== hash(after)) this.remember(operation, before);
       return result;
     });
+  }
+  private saveCheckpoint(
+    binding: Entity,
+    q: { context_token: string; handoff: any; artifacts: string[] },
+    actor: string,
+  ) {
+    const packet = memoryContext(this.snapshot(), {
+      project_id: binding.data.project_id,
+      issue_id: binding.data.issue_id || undefined,
+    });
+    if (
+      q.context_token !== binding.data.context_token ||
+      q.context_token !== packet.context_token
+    )
+      throw new Error("上下文已变化，请重新进入并合并后保存");
+    const checkpoint = this.putEntity("agent_checkpoint", {
+      project_id: binding.data.project_id,
+      issue_id: binding.data.issue_id,
+      binding_id: binding.id,
+      context_token: q.context_token,
+      handoff: q.handoff,
+      artifacts: q.artifacts,
+    });
+    if (binding.data.issue_id)
+      this.patchIssue(
+        this.issue(binding.data.issue_id),
+        { handoff: q.handoff },
+        actor,
+      );
+    const token = memoryContext(this.snapshot(), {
+      project_id: binding.data.project_id,
+      issue_id: binding.data.issue_id || undefined,
+    }).context_token;
+    const saved = this.putEntity(
+      "agent_binding",
+      {
+        ...binding.data,
+        context_token: token,
+        checkpointed: true,
+        last_checkpoint_id: checkpoint.id,
+      },
+      binding.id,
+      binding.revision,
+    );
+    this.event(binding.data.issue_id, "保存 Agent 检查点", actor, {
+      checkpoint_id: checkpoint.id,
+      artifacts: q.artifacts,
+    });
+    return {
+      saved: true,
+      checkpoint,
+      binding: saved,
+      receipt: {
+        checkpoint_id: checkpoint.id,
+        saved_at: checkpoint.created_at,
+        project_id: binding.data.project_id,
+        issue_id: binding.data.issue_id,
+        context_token: token,
+      },
+    };
   }
   export(): Snapshot {
     const {

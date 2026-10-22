@@ -1,5 +1,10 @@
 import { z } from "zod";
-import { workContextInput, category, type Entity, type State } from "./model";
+import {
+  workContextInput,
+  category,
+  type Entity,
+  type Snapshot,
+} from "./model";
 export function contextRecord(
   entities: Entity[],
   id: string,
@@ -43,7 +48,7 @@ export const queryContextInput = z
     limit: z.number().int().min(1).max(100).default(30),
   })
   .strict();
-export function queryContexts(s: State, input: unknown) {
+export function queryContexts(s: Snapshot, input: unknown) {
   const d = queryContextInput.parse(input),
     query = d.query.toLowerCase();
   const all = s.entities
@@ -75,7 +80,7 @@ export function queryContexts(s: State, input: unknown) {
     next_offset: d.offset + d.limit < all.length ? d.offset + d.limit : null,
   };
 }
-export function workContext(s: State, input: unknown) {
+export function workContext(s: Snapshot, input: unknown) {
   const d = workContextInput.parse(input);
   const task = d.issue_id
     ? s.issues.find((i) => i.id === d.issue_id || i.key === d.issue_id)

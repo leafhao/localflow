@@ -120,5 +120,24 @@ class SkillSmoke(unittest.TestCase):
         self.assertEqual(result["work_context"]["shared"][0]["version"], 1)
         self.assertEqual(result["work_context"]["task"]["id"], task["id"])
 
+    def test_chat_binding_checkpoint_and_automatic_resume(self):
+        self.env["CODEX_THREAD_ID"] = "skill-chat-a"
+        t = self.task("会话接续")
+        self.call("save_memory", {"data":{"project_id":self.project["id"], "scope":"project", "node_id":self.project["id"], "title":"输入约定", "body":"本地资源", "status":"confirmed"}})
+        entered = self.invoke(["resume", "--issue", t["key"]])
+        self.assertEqual(entered["binding"]["data"]["session_key"], "skill-chat-a")
+        self.assertEqual(entered["packet"]["memories"][0]["body"], "本地资源")
+        other = self.call("create_project", {"name":"另一个项目", "prefix":"OTHER"})
+        self.assertIn("切换前", self.invoke(["resume", "--project", other["id"]], success=False)["error"])
+        saved = self.invoke(["checkpoint", "--input", "-"], {"binding_id":entered["binding"]["id"], "revision":entered["binding"]["revision"], "context_token":entered["packet"]["context_token"], "handoff":{"current":"完成阶段一", "decisions":"保留原口径", "questions":"待验收", "next":"检查文件"}, "artifacts":["/tmp/skill-output.md"]})
+        self.assertTrue(saved["saved"])
+        resumed = self.invoke(["resume"])
+        self.assertEqual(resumed["packet"]["issue_id"], t["id"])
+        self.assertEqual(resumed["packet"]["latest_checkpoint"]["id"], saved["checkpoint"]["id"])
+        self.env["CODEX_THREAD_ID"] = "skill-chat-b"
+        self.assertIn("有效项目", self.invoke(["resume"], success=False)["error"])
+        self.env.pop("CODEX_THREAD_ID")
+        self.assertIn("无法识别", self.invoke(["resume"], success=False)["error"])
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

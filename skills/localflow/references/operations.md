@@ -86,3 +86,13 @@ handoff 完整四字段示例（合并刚读到的有效信息后生成）：
 kind=context_ref：data 为 project_id、context_id、version(固定公共条目版本)、notes(项目补充/例外)。每项目每条资料只能有一个引用；更新引用仍需其自身 revision，不能把 context 的 revision 当成引用 revision。移除引用后，若条目仍默认提供且已确认，会恢复跟随最新版本。
 
 启动包返回 total、shared、next_offset、truncated、warnings。总 JSON 字符预算为 4000–100000；单条被裁剪时用 get_context 按指定版本补读，传 project_id 一并获取未截断的项目例外。项目文档以索引提供，避免把所有历史材料塞进新对话。公共资料默认不继承草稿或失效内容，但显式固定的历史/草稿仍返回并标注警告。默认设置是动态继承；需要固定实验依据时显式创建项目引用。
+
+
+## 会话记忆（0.5）
+
+- 只读 `get_memory_context {project_id?,issue_id?,offset?,limit?,max_chars?}`：需要有效目标，默认 24000 字符，最小 8000；返回 context_token、分层节点、祖先 handoff、确认记忆分页与最近检查点。公共资料分页独立通过 get_work_context 补读。`get_memory {id,version?}` / `get_checkpoint {id}` 补读完整内容。
+- `save_memory {id?,revision?,data}`：data 含 project_id、scope(project/milestone/issue)、node_id、title、body、category(fact/decision/constraint/question)、status(draft/confirmed/deprecated)、inherit、sources、review_date。默认 draft，更新保留历史，作用域不可变。删除用 deprecated，不直接删历史。
+- `agent_sessions {client?,session_key?,project_id?,offset?,limit?}`：查找绑定；执行时必须用本聊天独立身份筛选。
+- `agent_enter {client,session_key,project_id?,issue_id?,revision?,directory?,checkpoint?,context_token?,abandon_reason?}`：新绑定需目标；已有绑定需当前 revision，省略目标则恢复自身绑定。返回 binding、packet、context_changed。每次进入视为新工作阶段，需要下一次检查点。切换前保存或在请求里附旧目标检查点。abandon_reason 仅在用户明确放弃时使用。
+- `agent_checkpoint {binding_id,revision,context_token,handoff,artifacts?}`：handoff 必须含 current/decisions/questions/next 四字段。成功返回 saved、receipt、checkpoint、更新后的 binding。任何上下文变化拒写；重读并合并。回执丢失时先查会话 last_checkpoint_id，不能盲目重复写。
+- CLI `resume [--project UUID|--issue KEY] [--client codex] [--session ID] [--directory PATH]` 自动使用 CODEX_THREAD_ID。`checkpoint --input 文件|-` 直接提交上述检查点 JSON，版本与指纹必须来自 agent_enter 或上次保存回执，不自动读取新 revision 来掩盖冲突。
