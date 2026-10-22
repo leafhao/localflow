@@ -40,6 +40,60 @@ test(
       const p = parse(
         await call("create_project", { name: "MCP 测试", prefix: "MCP" }),
       );
+      for (const name of ["get_work_context", "get_context", "query_contexts"])
+        assert.equal(
+          tools.find((t) => t.name === `localflow_${name}`)?.annotations
+            ?.readOnlyHint,
+          true,
+        );
+      const shared = parse(
+        await call("save_entity", {
+          kind: "context",
+          data: {
+            title: "共同依据",
+            body: "冻结版",
+            status: "confirmed",
+            default_include: true,
+            sources: ["/tmp/source.md"],
+          },
+        }),
+      );
+      const reference = parse(
+        await call("save_entity", {
+          kind: "context_ref",
+          data: {
+            project_id: p.id,
+            context_id: shared.id,
+            version: 1,
+            notes: "MCP 固定",
+          },
+        }),
+      );
+      await call("save_entity", {
+        kind: "context",
+        id: shared.id,
+        revision: 1,
+        data: { ...shared.data, body: "新版" },
+      });
+      assert.equal(
+        parse(await call("get_work_context", { project_id: p.id })).shared[0]
+          .body,
+        "冻结版",
+      );
+      assert.equal(
+        parse(await call("get_context", { id: shared.id, version: 1 })).data
+          .body,
+        "冻结版",
+      );
+      assert.equal(
+        parse(await call("get_context", { id: shared.id, project_id: p.id }))
+          .project_reference.data.notes,
+        "MCP 固定",
+      );
+      assert.equal(
+        parse(await call("query_contexts", { query: "共同依据" })).items[0].id,
+        shared.id,
+      );
       const t = parse(
         await call("create_issue", { project_id: p.id, title: "接口任务" }),
       );

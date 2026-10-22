@@ -1888,3 +1888,117 @@ p {
 :root[data-theme="light"] .modal-shade {
   background: #252a4055;
 }
+/* 公共工作上下文与项目引用 */
+.context-page {
+  min-width: 0;
+}
+.context-page .section-heading {
+  gap: 18px;
+  align-items: center;
+}
+.context-page .section-heading h1 {
+  margin: 0 0 8px;
+}
+.context-scope {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 16px;
+  background: var(--c-191b23);
+  border: 1px solid var(--c-303440);
+  border-radius: 9px;
+  margin-bottom: 16px;
+}
+.context-scope label {
+  min-width: 250px;
+  max-width: 45%;
+}
+.context-tabs {
+  border-bottom: 1px solid var(--c-303440);
+  padding-bottom: 10px;
+  margin-bottom: 16px;
+}
+.context-filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 18px 0;
+}
+.context-filters > input {
+  flex: 1;
+  min-width: 180px;
+}
+.context-filters > label {
+  max-width: 75%;
+}
+.context-card h3 {
+  margin-top: 12px;
+}
+.context-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  color: var(--c-a9abba);
+  font-size: 11px;
+}
+.context-status {
+  padding: 3px 7px;
+  border: 1px solid var(--c-343541);
+  border-radius: 5px;
+}
+.context-status.confirmed {
+  color: var(--c-71b59f);
+}
+.context-status.deprecated {
+  color: var(--c-e3818e);
+}
+.context-editor {
+  width: 850px;
+}
+.context-editor textarea {
+  width: 100%;
+}
+.context-packet {
+  margin-top: 16px;
+}
+.context-packet summary {
+  cursor: pointer;
+  padding: 10px 0;
+}
+.context-packet pre {
+  max-height: 520px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--c-181921);
+  border: 1px solid var(--c-303440);
+  border-radius: 8px;
+  padding: 16px;
+  font-size: 11px;
+}
+.project-context-entry {
+  margin: 0 24px 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.project-context-entry button {
+  padding: 5px 9px;
+  font-size: 11px;
+}
+@media (max-width: 1150px) {
+  .context-scope {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .context-scope label {
+    max-width: 100%;
+  }
+  .context-page .feature-card {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+}

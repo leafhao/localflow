@@ -106,6 +106,19 @@ class SkillSmoke(unittest.TestCase):
         self.assertEqual(len(result["items"]), 1)
         self.assertEqual(self.invoke(["projects"])["projects"][0]["total_tasks"], 2)
 
+    def test_shared_start_pinned_versions_and_task_context(self):
+        shared = self.call("save_entity", {"kind":"context", "data":{"title":"共同输入边界", "body":"冻结口径", "sources":["/tmp/source.md"], "status":"confirmed", "default_include":True}})
+        self.call("save_entity", {"kind":"context", "data":{"title":"猜测", "body":"待验证", "default_include":True}})
+        self.assertEqual(self.invoke(["start"])["total"], 1)
+        self.call("save_entity", {"kind":"context_ref", "data":{"project_id":self.project["id"], "context_id":shared["id"], "version":1, "notes":"项目例外单独保留"}})
+        self.call("save_entity", {"kind":"context", "id":shared["id"], "revision":1, "data":{**shared["data"], "body":"新版口径"}})
+        packet = self.invoke(["start", "--project", self.project["id"], "--max-chars", "4000"])
+        self.assertEqual(packet["shared"][0]["body"], "冻结口径")
+        self.assertTrue(packet["warnings"])
+        task = self.task("接续验证")
+        result = self.invoke(["context", task["key"]])
+        self.assertEqual(result["work_context"]["shared"][0]["version"], 1)
+        self.assertEqual(result["work_context"]["task"]["id"], task["id"])
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

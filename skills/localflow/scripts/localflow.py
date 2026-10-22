@@ -14,6 +14,7 @@ OPERATIONS = {
     "create_issue", "update_issue", "add_comment", "edit_comment", "bulk_update",
     "trash_issues", "restore_issues", "copy_issue", "move_issues", "save_entity",
     "delete_entity", "update_settings", "undo", "reorder_issues", "purge_issues", "tick",
+    "get_work_context", "get_context", "query_contexts",
 }
 
 
@@ -27,6 +28,13 @@ def main():
                         help="仅为用户明确要求的新工作区允许创建数据库")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("projects", help="项目索引和当前工作流")
+    start = commands.add_parser("start", help="按公共、项目、任务组装有预算的启动上下文")
+    start.add_argument("--project", help="本地项目 UUID")
+    start.add_argument("--issue", help="本地任务 UUID 或编号")
+    start.add_argument("--query", default="")
+    start.add_argument("--offset", type=int, default=0)
+    start.add_argument("--limit", type=int, default=12)
+    start.add_argument("--max-chars", type=int, default=24000)
     context = commands.add_parser("context", help="指定任务及其接续上下文")
     context.add_argument("id")
     entity = commands.add_parser("entity", help="读取一份文档或其他实体")
@@ -71,6 +79,12 @@ def main():
                 raise RequestError("载荷必须是 JSON 对象")
         return request(args.operation, payload)
 
+    if args.command == "start":
+        payload = {"query":args.query, "offset":args.offset, "limit":args.limit, "max_chars":args.max_chars}
+        if args.project: payload["project_id"] = args.project
+        if args.issue: payload["issue_id"] = args.issue
+        return request("get_work_context", payload)
+
     if args.command == "projects":
         state = request("state")
         return {
@@ -112,6 +126,7 @@ def main():
         "documents": [{"id": e["id"], "title": e["data"]["title"], "revision": e["revision"]} for e in state["entities"] if e["kind"] == "document" and e["data"].get("project_id") == task["project_id"]],
         "comments_total": len(result["comments"]), "events_total": len(result["events"]),
     })
+    result["work_context"] = request("get_work_context", {"issue_id":task["id"]})
     result["comments"] = result["comments"][-20:]
     result["events"] = result["events"][-10:]
     return result

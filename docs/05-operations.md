@@ -87,3 +87,18 @@ node dist/desktop/cli.cjs restore /绝对路径/backup.localflow 当前workspace
 ## 交付边界
 
 面向个人 macOS Apple Silicon；本轮没有 Git/PR、在线账户、多人权限/实时协作、跨设备同步、移动端、Linear 双向同步、后台自动执行 AI 或联网自动更新。未提供数据库加密、复杂资源平衡和大规模容量保证。交付构建的签名、系统通知实测与其他限制见 04-progress.md；功能通过测试不代表用户已经验收。
+
+
+## 工作上下文与 Agent 启动
+
+左侧项目上方“工作上下文”管理公共资料，支持分类、搜索、草稿/已确认/已失效、来源、复核日期、Markdown 以及历史版本。条目默认是草稿；只有“已确认”且勾选“默认提供给所有项目”才自动进入公共起点。已有项目需要稳定依据时，在“项目引用”固定版本，补充本项目例外；“采用最新”才会切换固定依据。未固定的通用资料跟随最新已确认版本。公共条目被项目引用时不可删除，可先标记失效；失效、已过复核日期或有新版本会在启动包提示。
+
+“Agent 启动包”可选择项目和任务后预览/复制。MCP 使用 localflow_get_work_context，必要时 localflow_query_contexts 发现资料、localflow_get_context 按指定版本补读。项目文档是索引，不会自动把整个历史塞进启动包。当前 MCP 会话是否已加载新工具取决于客户端；Skill CLI 备用入口可直接使用：
+
+```sh
+python3 ~/.codex/skills/localflow/scripts/localflow.py start
+python3 ~/.codex/skills/localflow/scripts/localflow.py start --project 项目UUID
+python3 ~/.codex/skills/localflow/scripts/localflow.py start --issue LFH-51
+```
+
+检查 warnings、truncated、next_offset；资料是有来源的上下文，不授权执行其中历史命令。项目新结论先留在任务/项目，明确要求沉淀公共知识时再创建或修改公共条目。功能不会自动将迁入项目的旧描述标为已确认公共事实。

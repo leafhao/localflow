@@ -22,6 +22,9 @@ python3 /Users/longfeihao/.codex/skills/localflow/scripts/localflow.py call upda
 
 | 操作 | 核心参数 |
 |---|---|
+| get_work_context | `{"project_id":"项目UUID","issue_id":"可选任务编号","offset":0,"limit":12,"max_chars":24000}`；标识均可省略读取新项目公共起点 |
+| query_contexts | `{"query":"数据字段","status":"confirmed","offset":0,"limit":30}`，返回索引；status/category 默认 all |
+| get_context | `{"id":"公共条目UUID","version":1}`，可加 project_id 读取完整项目例外；省略 version 时采用该项目固定版，无项目则读最新；返回完整正文和版本列表 |
 | state | `{}`；工作区配置、实体和 token，输出可能较大，按需读取 |
 | get_issue | `{"id":"LFH-51"}`，接受显示编号或 UUID |
 | query_issues | `{"filters":{"project_id":"项目UUID","query":"关键词","status":"todo"},"offset":0,"limit":20}` |
@@ -72,3 +75,12 @@ handoff 完整四字段示例（合并刚读到的有效信息后生成）：
 `delete_project` 使用 `id,confirm_name,token`；token 来自 state.projectDeleteTokens[id]。`purge_issues`、`undo` 使用 state.workspaceRevision。token 是并发保护，不是执行授权。写入失败先读错误，不绕过验收或依赖；确认范围变化时重新核对必要授权。
 
 完整备份/恢复使用 App 备份中心或现有 cli.cjs 的 bundle/restore 命令，不通过本 Skill 的通用 JSON call 伪装文件操作。SQLite/JSON 不含附件字节，完整 .localflow 才包含；恢复替换整个工作区。
+
+
+## 公共资料与固定引用
+
+`save_entity` kind=context：data 包括 title、category(goal/background/resource/convention/decision)、summary、body、sources(每项为链接或路径字符串)、status(draft/confirmed/deprecated)、review_date(YYYY-MM-DD或空)、default_include。默认草稿且不自动提供。编辑传 id 与最新 revision；Store 自动保留旧版，不可直接编辑 context_version。
+
+kind=context_ref：data 为 project_id、context_id、version(固定公共条目版本)、notes(项目补充/例外)。每项目每条资料只能有一个引用；更新引用仍需其自身 revision，不能把 context 的 revision 当成引用 revision。移除引用后，若条目仍默认提供且已确认，会恢复跟随最新版本。
+
+启动包返回 total、shared、next_offset、truncated、warnings。总 JSON 字符预算为 4000–100000；单条被裁剪时用 get_context 按指定版本补读，传 project_id 一并获取未截断的项目例外。项目文档以索引提供，避免把所有历史材料塞进新对话。公共资料默认不继承草稿或失效内容，但显式固定的历史/草稿仍返回并标注警告。默认设置是动态继承；需要固定实验依据时显式创建项目引用。

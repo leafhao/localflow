@@ -1,6 +1,6 @@
 ---
 name: localflow
-description: "在 LocalFlow 中查看和管理本地项目、任务、里程碑与文档，接续任务上下文并回写成果。用户指定在 LocalFlow 中管理项目进度或明确调用 $localflow 时使用；单独的 LFH 编号不代表要操作 LocalFlow，不用于修改 Linear 或开发 LocalFlow 应用源码。"
+description: "在 LocalFlow 中查看和管理本地项目、任务、公共工作上下文与文档，接续任务上下文并回写成果。用户指定在 LocalFlow 中管理项目进度或明确调用 $localflow 时使用；单独的 LFH 编号不代表要操作 LocalFlow，不用于修改 Linear 或开发 LocalFlow 应用源码。"
 ---
 
 # LocalFlow
@@ -12,12 +12,14 @@ description: "在 LocalFlow 中查看和管理本地项目、任务、里程碑�
 优先发现当前实际可调用的 `localflow_*` MCP 工具（常见工具名见下文，客户端可能附加命名空间）。配置存在不代表本轮工具已经加载；不要循环重启或改配置。MCP 不可用时，使用本 Skill 的 CLI 备用入口：
 
 ```sh
+python3 /Users/longfeihao/.codex/skills/localflow/scripts/localflow.py start
 python3 /Users/longfeihao/.codex/skills/localflow/scripts/localflow.py projects
 python3 /Users/longfeihao/.codex/skills/localflow/scripts/localflow.py context LFH-51
 ```
 
 默认 App 根目录为 `~/workspace/localflow`，数据目录为 `~/Library/Application Support/LocalFlow`。尊重显式 `LOCALFLOW_HOME`、`LOCALFLOW_NODE`、`LOCALFLOW_DATA_DIR`；修改前核对目标工作区。CLI 入口使用参数数组传递 JSON，不把任务正文拼进 shell。更多字段和参数文件用法按需读 [references/operations.md](references/operations.md)。
 
+- `start [--project 项目UUID] [--issue 编号]` 通过统一接口按公共→项目→任务组装启动包，返回版本、来源、待复核提示和补读位置。新开项目时先读不带参数的公共层；接续项目或任务时指定对应标识。
 - `projects` 返回项目索引与工作流，不输出整个任务历史。
 - `context 编号` 返回指定任务、关联任务摘要、父子与阻塞上下文、相关文档索引；长评论/活动有截断计数，必要时用 `call get_issue` 读取该任务完整记录。
 - `entity ID` 读取一份文档或其他实体。
@@ -32,7 +34,9 @@ python3 /Users/longfeihao/.codex/skills/localflow/scripts/localflow.py context L
 
 ## 读取并接续
 
-从 `get_issue` / `query_issues` 开始，按需读取项目说明、handoff、父任务、前置任务、直接子任务和关联对话。查询用分页，默认 20–50 项，不为一个任务加载全工作区正文。
+先调用 `get_work_context`（项目用 project_id，任务用 issue_id）或 CLI `start`，读取公共背景、项目固定版本和任务 handoff。检查 warnings、truncated 和 next_offset；用 `get_context {id,version,project_id}` 补读截断公共条目及完整项目例外（公共起点可省略 project_id），用项目文档索引和 `get_issue` 补读详情。需要发现尚未引用的资料时用 `query_contexts` 搜索，不加载整库历史。
+
+默认只自动提供已确认且启用 default_include 的公共资料；项目引用使用固定版本，最新版本变化不会自动替换。旧版本、新版本失效或已过复核日期要提示用户并核实，不把草稿当成已确认事实。项目例外放在 context_ref.notes，冲突要说明，不能静默覆盖共同规则。只有本轮明确要求整理公共资料，或已有授权时才修改公共层；任务中的猜测或一次性故障不自动晋升为通用知识。
 
 工作流名称可自定义，先读取实际 ID 与 category；`In Review` 等显示名称不能直接作为状态 ID。CLI `context` 包含映射。确认前置与验收条件后，再选择是否标记进行中。
 

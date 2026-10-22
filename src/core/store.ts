@@ -1,3 +1,4 @@
+import { contextRecord, queryContexts, workContext } from "./context";
 import { DatabaseSync, backup } from "node:sqlite";
 import {
   mkdirSync,
@@ -334,6 +335,13 @@ export class Store {
       created_at: old?.created_at || now(),
       updated_at: now(),
     };
+    if (kind === "context" && old)
+      this.putEntity("context_version", {
+        context_id: old.id,
+        version: old.revision,
+        content: old.data,
+        saved_at: old.updated_at,
+      });
     if (old)
       this.db
         .prepare(
@@ -471,6 +479,36 @@ export class Store {
       throw new Error("已有正在运行的计时，请先停止当前计时");
     for (const e of entities) {
       const d = e.data;
+      if (e.kind === "context_ref") {
+        contextRecord(entities, d.context_id, d.version);
+        if (
+          entities.some(
+            (x) =>
+              x.kind === "context_ref" &&
+              x.id !== e.id &&
+              x.data.project_id === d.project_id &&
+              x.data.context_id === d.context_id,
+          )
+        )
+          throw new Error("该项目已引用此公共上下文");
+      }
+      if (e.kind === "context_version") {
+        const current = entities.find(
+          (x) => x.kind === "context" && x.id === d.context_id,
+        );
+        if (!current || d.version >= current.revision)
+          throw new Error("历史上下文版本无效");
+        if (
+          entities.some(
+            (x) =>
+              x.kind === "context_version" &&
+              x.id !== e.id &&
+              x.data.context_id === d.context_id &&
+              x.data.version === d.version,
+          )
+        )
+          throw new Error("历史上下文版本重复");
+      }
       if (e.kind === "time_entry") {
         if (!map.has(d.issue_id)) throw new Error("工时关联的任务不存在");
         if (d.ended_at && Date.parse(d.ended_at) < Date.parse(d.started_at))
@@ -713,6 +751,34 @@ export class Store {
   call(operation: Operation, input: unknown = {}, actor = "用户"): any {
     z.string().trim().min(1).max(100).parse(actor);
     if (operation === "state") return this.state();
+    if (operation === "query_contexts")
+      return queryContexts(this.state(), input);
+    if (operation === "get_work_context")
+      return workContext(this.state(), input);
+    if (operation === "get_context") {
+      const d = z
+        .object({
+          id: z.string(),
+          version: z.number().int().positive().optional(),
+          project_id: z.string().min(1).optional(),
+        })
+        .strict()
+        .parse(input);
+      if (d.project_id) this.project(d.project_id);
+      const entities = this.entities();
+      const reference = d.project_id
+        ? entities.find(
+            (e) =>
+              e.kind === "context_ref" &&
+              e.data.project_id === d.project_id &&
+              e.data.context_id === d.id,
+          )
+        : undefined;
+      return {
+        ...contextRecord(entities, d.id, d.version ?? reference?.data.version),
+        project_reference: reference || null,
+      };
+    }
     if (operation === "get_issue") {
       const d = object.parse(input),
         s = this.state(),
@@ -1191,6 +1257,8 @@ export class Store {
             .parse(d.kind);
           if (kind === "attachment")
             throw new Error("附件请使用文件选择入口导入");
+          if (kind === "context_version")
+            throw new Error("历史版本由系统保存，不可直接修改");
           result = this.putEntity(
             kind,
             d.data,
@@ -1219,6 +1287,20 @@ export class Store {
           if (!e) throw new Error("记录不存在");
           if (e.revision !== d.revision)
             throw new Error("版本冲突：记录已更新");
+          if (e.kind === "context_version")
+            throw new Error("历史版本不可单独删除");
+          if (e.kind === "context") {
+            if (
+              this.entities().some(
+                (x) => x.kind === "context_ref" && x.data.context_id === e.id,
+              )
+            )
+              throw new Error("仍有项目引用，请先移除引用或将条目标记失效");
+            for (const v of this.entities().filter(
+              (x) => x.kind === "context_version" && x.data.context_id === e.id,
+            ))
+              this.db.prepare("DELETE FROM entities WHERE id=?").run(v.id);
+          }
           if (e.kind === "document")
             for (const a of this.entities().filter(
               (x) => x.kind === "attachment" && x.data.owner_id === e.id,

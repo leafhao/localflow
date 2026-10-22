@@ -1,0 +1,21 @@
+{
+  "version": "0.4.0",
+  "date": "2026-10-22",
+  "core_mcp_tests": 35,
+  "installed_skill_tests": 8,
+  "original_desktop_checks": 36,
+  "new_desktop_checks": 11,
+  "new_packaged_checks": 11,
+  "formal_workspace_unchanged": {
+    "project_ids": [
+      "0318df9e-0467-4fa2-8ccb-33040acc4dc1",
+      "d80a38bf-2fee-483e-9528-f7580a6fc4e4"
+    ],
+    "issue_count": 54,
+    "issues_sha256": "07762e3a3126dc00495532b258bcf2558c895a720f885c68dbbe0a1f0bbbcf58",
+    "public_contexts": 0
+  },
+  "packaged_signature": "complete local ad-hoc signature verified",
+  "native_notification_popup_retested": false,
+  "user_acceptance": "pending"
+}

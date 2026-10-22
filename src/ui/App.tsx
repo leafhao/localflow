@@ -1,3 +1,4 @@
+import { WorkContext } from "./WorkContext";
 import { TimeTracker } from "./TimeTracker";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -513,6 +514,19 @@ export function App() {
             }
           </span>
         </button>
+        <button
+          className={`nav-item ${screen === "work_context" ? "selected" : ""}`}
+          onClick={() => setScreen("work_context")}
+        >
+          <span className="nav-symbol">◎</span>工作上下文
+          <span className="count">
+            {
+              state.entities.filter(
+                (e) => e.kind === "context" && e.data.status === "confirmed",
+              ).length
+            }
+          </span>
+        </button>
         <div className="nav-label project-label">
           项目
           <button
@@ -588,27 +602,29 @@ export function App() {
           </div>
         )}
         <div className="feature-nav">
-          {Object.entries(screens).map(([key, name]) => (
-            <button
-              className={`nav-item ${screen === key ? "selected" : ""}`}
-              key={key}
-              onClick={() => setScreen(key)}
-            >
-              {name}
-              {key === "inbox" && (
-                <span className="count">
-                  {
-                    state.entities.filter(
-                      (e) =>
-                        e.kind === "notification" &&
-                        !e.data.read &&
-                        !e.data.dedupe.startsWith("rules-due:"),
-                    ).length
-                  }
-                </span>
-              )}
-            </button>
-          ))}
+          {Object.entries(screens)
+            .filter(([key]) => key !== "work_context")
+            .map(([key, name]) => (
+              <button
+                className={`nav-item ${screen === key ? "selected" : ""}`}
+                key={key}
+                onClick={() => setScreen(key)}
+              >
+                {name}
+                {key === "inbox" && (
+                  <span className="count">
+                    {
+                      state.entities.filter(
+                        (e) =>
+                          e.kind === "notification" &&
+                          !e.data.read &&
+                          !e.data.dedupe.startsWith("rules-due:"),
+                      ).length
+                    }
+                  </span>
+                )}
+              </button>
+            ))}
         </div>
         <div className="sidebar-bottom">
           <div className="offline">
@@ -648,7 +664,7 @@ export function App() {
             </button>
           )}
           <p title={state.dataDir}>{state.dataDir}</p>
-          <span className="version">v0.3.0 · 数据保存在这台电脑</span>
+          <span className="version">v0.4.0 · 数据保存在这台电脑</span>
         </div>
       </aside>
       <main className="workspace">
@@ -689,7 +705,14 @@ export function App() {
           </div>
         </header>
         <TimeTracker state={state} refresh={refresh} compact />
-        {screen !== "tasks" ? (
+        {screen === "work_context" ? (
+          <WorkContext
+            state={state}
+            refresh={refresh}
+            projectId={projectId}
+            onProject={setProjectId}
+          />
+        ) : screen !== "tasks" ? (
           <Advanced
             key={screen}
             screen={screen}
@@ -732,6 +755,26 @@ export function App() {
                 </button>
               )}
             </section>
+            <div className="project-context-entry">
+              <button onClick={() => setScreen("work_context")}>
+                {project ? "项目引用与工作上下文" : "公共工作上下文"} →
+              </button>
+              <span className="muted">
+                默认提供{" "}
+                {
+                  state.entities.filter(
+                    (e) =>
+                      e.kind === "context" &&
+                      e.data.status === "confirmed" &&
+                      e.data.default_include,
+                  ).length
+                }{" "}
+                条
+                {project
+                  ? ` · 本项目固定 ${state.entities.filter((e) => e.kind === "context_ref" && e.data.project_id === project.id).length} 条`
+                  : " · 新项目可直接读取"}
+              </span>
+            </div>
             <section className="metrics">
               {[
                 [
@@ -1538,6 +1581,8 @@ export function App() {
                   id ? "update_project" : "create_project",
                   id ? { id, project: p } : p,
                 );
+                // 等新项目进入当前快照后再选中，避免被失效项目兜底切回全部。
+                await refresh();
                 setProjectId(result.id);
                 setProjectForm(null);
               });

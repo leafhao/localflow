@@ -14,6 +14,7 @@ import {
 } from "../core/model";
 import { Attachments, RichEditor, Markdown } from "./RichContent";
 export const screens: Record<string, string> = {
+  work_context: "工作上下文",
   views: "视图与模板",
   planning: "迭代与时间线",
   initiatives: "项目组合",
@@ -750,7 +751,7 @@ export function Advanced({
             </button>
           </div>
           <p className="section-note">
-            版本 0.3.0 · 本地离线运行。离线环境可用新 App
+            版本 0.4.0 · 本地离线运行。离线环境可用新 App
             文件手动替换更新；不启用联网自动更新。关闭窗口保留后台提醒，使用应用菜单“退出”结束进程。
           </p>
         </>

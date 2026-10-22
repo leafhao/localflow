@@ -119,7 +119,48 @@ export const filterSchema = z.object({
   archived: z.boolean().default(false),
 });
 export type Filters = z.infer<typeof filterSchema>;
+export const contextContent = z
+  .object({
+    title: z.string().trim().min(1).max(200),
+    category: z
+      .enum(["goal", "background", "resource", "convention", "decision"])
+      .default("background"),
+    summary: z.string().max(2000).default(""),
+    body: text.default(""),
+    sources: z.array(z.string().trim().min(1).max(2000)).max(20).default([]),
+    status: z.enum(["draft", "confirmed", "deprecated"]).default("draft"),
+    review_date: dateSchema,
+    default_include: z.boolean().default(false),
+  })
+  .strict();
+export const workContextInput = z
+  .object({
+    project_id: z.string().optional(),
+    issue_id: z.string().optional(),
+    query: z.string().max(500).default(""),
+    offset: z.number().int().min(0).default(0),
+    limit: z.number().int().min(1).max(50).default(12),
+    max_chars: z.number().int().min(4000).max(100000).default(24000),
+  })
+  .strict();
 export const entitySchemas = {
+  context: contextContent,
+  context_version: z
+    .object({
+      context_id: key,
+      version: z.number().int().positive(),
+      content: contextContent,
+      saved_at: z.string().datetime(),
+    })
+    .strict(),
+  context_ref: z
+    .object({
+      project_id: key,
+      context_id: key,
+      version: z.number().int().positive(),
+      notes: z.string().max(10000).default(""),
+    })
+    .strict(),
   time_entry: z.object({
     issue_id: key,
     started_at: z.string().datetime(),
@@ -317,6 +358,9 @@ export const operations = [
   "tick",
   "query_issues",
   "get_issue",
+  "query_contexts",
+  "get_context",
+  "get_work_context",
   "restore_snapshot",
 ] as const;
 export type Operation = (typeof operations)[number];

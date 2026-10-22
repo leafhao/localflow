@@ -1,4 +1,4 @@
 interface:
   display_name: "LocalFlow"
-  short_description: "管理本地项目、接续任务上下文，并将执行成果与下一步写回任务"
-  default_prompt: "使用 $localflow 处理我指定的本地项目或任务；先读取当前上下文，按要求操作，并在实际执行后回写成果和下一步。"
+  short_description: "管理公共工作上下文和本地项目，读取固定版本并回写任务成果"
+  default_prompt: "使用 $localflow 处理我指定的本地项目或任务；先读取公共、项目与任务的分层上下文，检查固定版本和过期提示，按要求操作，并在实际执行后回写成果和下一步。"
