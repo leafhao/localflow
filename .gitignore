@@ -24,3 +24,7 @@ output/
 __pycache__/
 *.py[cod]
 .venv/
+
+# Disk image installers
+*.dmg
+*.dmg.sha256

@@ -6,6 +6,7 @@
 
 | 文档 | 内容 |
 |---|---|
+| [DMG 交付说明](14-dmg-distribution.md) | 安装、签名/公证边界、构建和独立安装副本验证 |
 | [快速使用](00-quick-start.md) | 构建、日常组织、Skill/CLI/MCP 接入与常见问题 |
 | [完整使用手册](05-operations.md) | 项目任务、筛选、里程碑、工时、通知、数据恢复与接入 |
 | [架构设计](03-architecture.md) | 桌面/CLI/MCP 分层、数据结构、统一 Store 和一致性 |

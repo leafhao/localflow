@@ -10,11 +10,11 @@
 npm ci
 npm run build
 npm test
-npm run package
-open release/mac-arm64/LocalFlow.app
+npm run package:dmg
+open release/LocalFlow-0.5.0-arm64.dmg
 ```
 
-首次安装依赖需要联网；构建后的 App 本地运行不需要 Node 或服务器。Agent 的 CLI/MCP 接入仍需要本机 Node，Skill 备用入口另需 Python 3。应用包使用本地 ad-hoc 签名，未做 Apple 公证；当前仓库不提供预构建下载或自动更新。升级前退出旧 App，再打开新包，数据目录保持独立。
+首次安装依赖需要联网；构建后的 App 本地运行不需要 Node 或服务器。Agent 的 CLI/MCP 接入仍需要本机 Node，Skill 备用入口另需 Python 3。应用包使用本地 ad-hoc 签名，未做 Apple 公证；本机可生成 DMG，仓库暂未提供 Release 下载或自动更新。退出旧 App 后打开 DMG，把 LocalFlow 拖入 Applications，再从应用程序目录启动并推出安装盘；数据目录保持独立。直接生成目录版仍可用 `npm run package`。详见 [DMG 交付说明](14-dmg-distribution.md)。
 
 ## 2. 建立项目与查看进度
 

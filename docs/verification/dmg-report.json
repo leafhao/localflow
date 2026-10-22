@@ -1,0 +1,42 @@
+{
+  "version": "0.5.0",
+  "verified_at": "2026-10-22T02:35:09.390Z",
+  "artifact": "LocalFlow-0.5.0-arm64.dmg",
+  "bytes": 123100135,
+  "sha256": "c36b613a57ee097468694a037585e2fd4a3896191579ecde69933b7e84c81f92",
+  "architecture": "arm64",
+  "checks": [
+    "DMG 文件校验通过",
+    "安装盘包含 App 与 Applications 拖放入口",
+    "安装盘中 App 版本与完整签名验证通过",
+    "复制到隔离安装目录并卸载安装盘，签名保持有效",
+    "DMG 内安装副本离线启动与 15 项记忆/持久化界面流程通过"
+  ],
+  "smoke": {
+    "version": "0.5.0",
+    "packaged": true,
+    "date": "2026-10-22T02:35:09.221Z",
+    "checks": [
+      "草稿不进入执行依据",
+      "项目与父任务记忆继承到当前任务",
+      "自动保存历史并可读取旧版",
+      "标题与正文搜索筛选",
+      "继承路径预览与无需填 ID 的接续指令",
+      "会话状态区分进入与保存",
+      "完全退出 App 后 CLI 保存，重开显示检查点与成果",
+      "按成果路径搜索检查点",
+      "旧窗口版本冲突不覆盖新记忆，保留编辑内容",
+      "未保存草稿可当场恢复",
+      "重启保留未提交的编辑草稿",
+      "失效条目保留记录但退出继承",
+      "记忆与检查点页面适配明暗主题",
+      "最小窗口无横向溢出",
+      "离线页面未发出外部 HTTP 请求且无 renderer 异常"
+    ],
+    "errors": [],
+    "requests": []
+  },
+  "signature": "local ad-hoc; deep/strict verified",
+  "notarized": false,
+  "workspace": "all writes isolated in temporary directories"
+}

@@ -19,7 +19,9 @@
     "test:desktop": "node scripts/desktop-smoke.mjs",
     "test:offline": "node scripts/offline-smoke.mjs",
     "test:context": "node scripts/context-smoke.mjs",
-    "test:memory": "node scripts/memory-smoke.mjs"
+    "test:memory": "node scripts/memory-smoke.mjs",
+    "package:dmg": "npm run build && electron-builder --mac dmg --arm64",
+    "verify:dmg": "node scripts/verify-dmg.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.1",
@@ -68,7 +70,12 @@
         ]
       }
     ],
-    "afterPack": "scripts/after-pack.cjs"
+    "afterPack": "scripts/after-pack.cjs",
+    "dmg": {
+      "title": "${productName} ${version}",
+      "artifactName": "${productName}-${version}-${arch}.${ext}",
+      "writeUpdateInfo": false
+    }
   },
   "author": "LocalFlow"
 }

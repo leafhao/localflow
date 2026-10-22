@@ -112,3 +112,12 @@ agent 新增 query_contexts、get_context、get_work_context 三个统一 Store 
 ## GitHub 仓库整理｜2026-10-22
 
 整理当前 README、快速使用、设计/历史文档索引、开发说明和版本记录；架构与使用手册更新到 0.5.0，Skill 示例移除个人机器绝对路径。补充本地数据、完整备份、环境文件、密钥和 Python 缓存忽略规则。源码保留既有提交历史，设计和验证材料随仓库归档；真实项目数据库、附件和原始迁移快照不进入 Git。发布前检查全部历史文本 blob 的常见凭据模式，未发现命中；这不是穷尽式安全认证。已创建私有仓库 [leafhao/localflow](https://github.com/leafhao/localflow)，保留全部历史并推送至默认分支 main。GitHub API 已核对可见性、远程提交与本地一致，远程目录包含源码和当前设计/使用文档，不含数据库、完整归档、依赖或构建产物；52 个本地 Markdown 链接检查通过。本轮仅整理文档与忽略规则，不改应用业务逻辑。
+
+
+## DMG 安装盘交付｜2026-10-22
+
+为 0.5.0 增加标准 arm64 DMG 产物 `release/LocalFlow-0.5.0-arm64.dmg`，体积 123,100,135 字节（约 123 MB），包含 LocalFlow 与 Applications 拖放入口；目录版命令保留。新增 `package:dmg` 与 `verify:dmg`，说明见 [DMG 交付](14-dmg-distribution.md)。DMG 和校验文件留在本地 release，不提交源码 Git，也没有自动上传 GitHub Releases。
+
+生产构建和完整签名打包通过；磁盘映像校验、bundle ID/版本/arm64、只读挂载、复制前后 deep/strict 签名校验均通过。卸载磁盘映像后，隔离安装副本通过既有 15 项记忆/持久化界面流程，未观察到 renderer 异常或页面级外部 HTTP 请求，所有业务写入临时数据目录。报告 `verification/dmg-report.json`，安装包旁生成 SHA-256 校验文件。本轮未改业务逻辑，没有重复全部核心回归；原有通知签名修复保留，未重跑系统通知横幅专项。
+
+安装到 Applications 后继续使用原应用数据目录；安装盘不包含个人数据库、附件和真实迁移快照，不自动安装 Agent 的 Node/Skill/MCP 配置。仍为完整本地 ad-hoc 签名，未公证，也未验证互联网下载到其他 Mac 后的首次放行体验。本机独立安装副本运行通过与跨机器分发/用户验收分别记录。

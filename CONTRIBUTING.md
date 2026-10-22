@@ -52,3 +52,10 @@ LOCALFLOW_APP_EXECUTABLE="$PWD/release/mac-arm64/LocalFlow.app/Contents/MacOS/Lo
 - 不更改系统安全设置、不自动使用个人开发证书。打包保留完整本地 ad-hoc 签名与 deep/strict 验证。
 
 当前仓库为个人私有项目，尚未声明开源许可证。
+
+
+## DMG 交付
+
+`npm run package` 保留目录版，`npm run package:dmg` 生成 Apple Silicon DMG。随后运行 `npm run verify:dmg`，会校验磁盘映像、只读挂载、验证其中 App 签名、复制到临时安装目录、卸载安装盘，再对副本执行已有 15 项记忆界面流程。验证只向临时工作区写入数据，生成 `docs/verification/dmg-report.json` 和 DMG 旁的 `.sha256` 文件。桌面测试仍需顺序运行。
+
+`.dmg` 与构建目录均不提交到源码 Git；需要通过 GitHub Releases 分发时，另行明确上传产物。当前签名和公证边界见 [DMG 交付说明](docs/14-dmg-distribution.md)。

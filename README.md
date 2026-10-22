@@ -17,6 +17,12 @@
 
 产品边界是单人本地使用；没有多人权限、跨设备同步、移动端、Git/PR 联动或 Linear 双向同步。源码托管到 GitHub 不会同步应用里的项目数据。通知需 App 进程运行；记忆自动保存依赖 Agent 实际调用工作流，突然中断只能恢复最后成功提交的检查点。
 
+## DMG 安装包
+
+本机打包产物为 `release/LocalFlow-0.5.0-arm64.dmg`：先退出旧 App，再双击 DMG，将 LocalFlow 拖到“Applications / 应用程序”，从应用程序目录启动，最后推出安装盘。已有数据仍保留在原应用数据目录；DMG 不包含个人数据库、附件或项目快照。
+
+安装盘便于分发和安装。当前 App 仍使用本地 ad-hoc 签名，尚未经过 Apple 公证；从互联网下载到其他 Mac 的系统放行体验尚未验证。仓库暂未提供 GitHub Release 二进制下载。构建与验证方法见 [DMG 交付说明](docs/14-dmg-distribution.md)。
+
 ## 从源码构建
 
 需要 macOS Apple Silicon、Node.js **>=22.16** 与 npm；Skill 备用入口另需 Python 3（仅标准库）。首次安装依赖需要联网。当前已验证的打包运行时为 Electron 45 / Node 24.22 / SQLite 3.53.4。
@@ -29,8 +35,8 @@ cd localflow
 npm ci
 npm run build
 npm test
-npm run package
-open release/mac-arm64/LocalFlow.app
+npm run package:dmg
+open release/LocalFlow-0.5.0-arm64.dmg
 ```
 
 私有仓库需要先配置 GitHub 访问权限。开发模式用 `npm start`。构建后的 `release/` 不纳入 Git；打包会完整执行本地 ad-hoc 签名校验，目前没有 Apple 公证。更换 App 前先退出旧进程，已有工作区数据仍保留在应用数据目录。
@@ -54,6 +60,7 @@ open release/mac-arm64/LocalFlow.app
 | 技术选型与初期实施计划 | [技术调研](docs/01-research.md) · [方案规划](docs/02-plan.md) |
 | 业务分层、SQLite、一致性与接口 | [架构设计](docs/03-architecture.md) |
 | 当前结果与历史验证证据 | [进度记录](docs/04-progress.md) · [版本记录](CHANGELOG.md) |
+| DMG 安装、签名边界与打包验证 | [DMG 交付说明](docs/14-dmg-distribution.md) |
 | 所有专题与迁移归档 | [文档索引](docs/README.md) |
 | 开发、测试与提交约定 | [开发说明](CONTRIBUTING.md) |
 
