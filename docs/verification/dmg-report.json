@@ -1,9 +1,9 @@
 {
-  "version": "0.5.2",
-  "verified_at": "2026-10-22T02:47:50.289Z",
-  "artifact": "LocalFlow-0.5.2-arm64.dmg",
-  "bytes": 127159944,
-  "sha256": "5edf42d253b19b4afdaf9a6386512aa8a47f929ceada061b04924543dec1e1d3",
+  "version": "0.5.3",
+  "verified_at": "2026-10-22T02:51:05.289Z",
+  "artifact": "LocalFlow-0.5.3-arm64.dmg",
+  "bytes": 126946445,
+  "sha256": "a5c5578631ed2a0dfac7cd40067d9414da8cab3b823befe2852402054c4f5f6c",
   "architecture": "arm64",
   "checks": [
     "DMG 文件校验通过",
@@ -13,9 +13,9 @@
     "DMG 内安装副本离线启动与 15 项记忆/持久化界面流程通过"
   ],
   "smoke": {
-    "version": "0.5.2",
+    "version": "0.5.3",
     "packaged": true,
-    "date": "2026-10-22T02:47:50.130Z",
+    "date": "2026-10-22T02:51:05.167Z",
     "checks": [
       "草稿不进入执行依据",
       "项目与父任务记忆继承到当前任务",

@@ -2,9 +2,9 @@
 
 ## 设计
 
-“三节点递进”：三个圆角节点由连续路径连接，从左下向右上推进，表达项目阶段、任务关系与记忆接续。紫蓝底色延续现有识别色，象牙白路径提升对比，薄荷绿末端表示当前活跃节点。图形不含文字，适合 Dock、安装盘和 App 内小尺寸使用。
+“三节点递进”：三个圆角节点由连续路径连接，从左下向右上推进，表达项目阶段、任务关系与记忆接续。当前采用明亮柔和的浅紫蓝底色、象牙白路径和薄荷绿末端，以柔和阴影区分层级；延续原识别色并减轻深色视觉重量。图形不含文字，适合 Dock、安装盘和 App 内小尺寸使用。
 
-`localflow-icon.png` 是当前 0.5.2 的 PNG 母版，1254×1254，保留透明通道。使用内置 image_gen 生成；未使用 CLI/API 回退。生成母版后只用系统 sips 做平台所需尺寸采样，再由 iconutil 打成 ICNS，不以尺寸转换重新设计图案。
+`localflow-icon.png` 是当前 0.5.3 的 PNG 母版，1254×1254，保留透明通道。使用内置 image_gen 生成；未使用 CLI/API 回退。生成母版后只用系统 sips 做平台所需尺寸采样，再由 iconutil 打成 ICNS，不以尺寸转换重新设计图案。
 
 ## 文件与重建
 
@@ -24,7 +24,7 @@ Use case: logo-brand. Asset type: final production macOS app icon for LocalFlow,
 提示词中 1024 为期望尺寸；实际工具母版为 1254，交付的 ICNS 最大表示经系统采样为 1024。0.5.2 在同一设计上调整构图留白，没有修改 UI 图标容器尺寸。
 
 
-## 当前构图调整提示词（0.5.2）
+## 构图调整提示词（0.5.2）
 
 ```text
 Use case: precise-object-edit. Target is the existing LocalFlow app icon. Perform ONLY a framing/scale correction. The current icon tile occupies only 83% of image width and 80% of height, making it too small in the Dock. Zoom the EXISTING complete icon up so its rounded-square tile occupies 96% of BOTH canvas width and height, leaving only a thin even 2% transparent margin on each side. Keep the entire tile visible, never clip its rounded corners. Keep the three rising connected nodes, ivory path, mint terminal node, indigo/violet colors, materials, and relative internal layout exactly the same. Preserve the design rather than redesign it. The icon should visually fill its square canvas, comfortably bold and substantial. No large transparent border, no cast shadow outside the tile, no stray speckles or halo. Absolutely no text, no extra elements, no mockup. True transparent pixels outside the silhouette. Output one square PNG app icon.
@@ -38,3 +38,18 @@ Use case: precise-object-edit. Target is the existing LocalFlow app icon. Perfor
 | 0.5.1 | 0.5.2 |
 |---|---|
 | ![调整前](../../docs/images/icon-before-0.5.1.png) | ![调整后](../../docs/images/icon-after-0.5.2.png) |
+
+
+## 当前配色调整提示词（0.5.3）
+
+```text
+Use case: precise-object-edit. Edit ONLY the palette, lighting and material finish of this existing LocalFlow app icon. Preserve the exact squircle silhouette, the three rising connected rounded nodes and continuous path, their positions and proportions, and the current tightly framed LARGE icon footprint. Do NOT shrink the icon or add transparent margins. User finds the current dark saturated indigo/violet uncomfortable. Replace the deep navy/electric-purple tile with a fresh LIGHT soft periwinkle/lavender-blue satin tile, mostly colors around #A8BAF2 and #BCB5EA with gentle pale-blue transitions. No dark navy areas, no blackish purple troughs, no neon purple rim. Substantially lift all large background areas; keep shadows soft and shallow, medium lavender at darkest. Reduce dramatic glossy reflections and metallic shine to a calm satin finish with softly rounded dimensional edges. Preserve the ivory-white three-node path with enough definition against the lighter tile through subtle cool edge shading; the symbol must remain clear at small icon sizes. Shift the terminal node to a softer fresh mint #8CDFCA, avoiding fluorescent cyan. Overall mood: light, clean, comfortable, friendly professional productivity software. Keep the image centered and the complete tile visible at the SAME large canvas occupancy as input (roughly 94 percent width / 91 percent height). True alpha transparency outside the silhouette, no extra outer shadow or glow. No text, no letters, no mockups, no new elements, no redesign. Return one square final production icon PNG.
+```
+
+使用内置 image_gen 在上一版母版上调整配色和光照，未使用其他工具进行创意修图。保持原三节点、连续路径、圆角轮廓及紧凑构图，平台尺寸由既有转换流程生成。
+
+同尺寸配色对比：
+
+| 0.5.2 深色 | 0.5.3 柔和浅色 |
+|---|---|
+| ![深色](../../docs/images/icon-dark-0.5.2.png) | ![浅色](../../docs/images/icon-light-0.5.3.png) |

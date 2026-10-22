@@ -1,23 +1,10 @@
 {
-  "version": "0.5.2",
-  "verified_at": "2026-10-22T02:48:05.598424+00:00",
+  "version": "0.5.3",
+  "verified_at": "2026-10-22T02:51:19.807882+00:00",
   "master": "assets/brand/localflow-icon.png",
-  "generation": "built-in image_gen framing edit; platform resizing with sips, packaging with iconutil",
-  "framing_before": {
-    "canvas": [
-      1254,
-      1254
-    ],
-    "solid_bounds": [
-      106,
-      126,
-      1148,
-      1129
-    ],
-    "width_ratio": 0.8309,
-    "height_ratio": 0.7998
-  },
-  "framing_after": {
+  "generation": "built-in image_gen palette/light/material edit; mechanical platform resizing with sips and packaging with iconutil",
+  "palette_reference_version": "0.5.2",
+  "before": {
     "canvas": [
       1254,
       1254
@@ -29,9 +16,27 @@
       1197
     ],
     "width_ratio": 0.937,
-    "height_ratio": 0.9107
+    "height_ratio": 0.9107,
+    "mean_encoded_rgb_luma": 85.2,
+    "dark_pixel_fraction_luma_below_100": 0.7714
   },
-  "ui_container_unchanged": "44x44 CSS pixels",
+  "after": {
+    "canvas": [
+      1254,
+      1254
+    ],
+    "solid_bounds": [
+      38,
+      52,
+      1217,
+      1199
+    ],
+    "width_ratio": 0.9402,
+    "height_ratio": 0.9147,
+    "mean_encoded_rgb_luma": 190.6,
+    "dark_pixel_fraction_luma_below_100": 0.001
+  },
+  "ui_container": "unchanged, 44x44 CSS pixels",
   "representations": [
     {
       "file": "assets/LocalFlow.iconset/icon_16x16.png",
@@ -104,8 +109,8 @@
       ]
     }
   ],
-  "icns_sha256": "a78bb941963896bda370bc12cea1813e3aa0399cc5726a9bae83348776a6b5fb",
+  "icns_sha256": "216e7a51716c10aa029043f36831502503c864db28eeac7299b1eebd22b44f42",
   "packaged_icon_matches_source": true,
   "dmg_report": "dmg-report.json",
-  "business_data": "automated writes isolated in temporary workspaces"
+  "business_data": "all writes isolated in temporary workspaces"
 }

@@ -1,6 +1,6 @@
 # 当前进度与验证记录
 
-日期：2026-10-22，Asia/Shanghai。当前版本 **0.5.2**，Agent 记忆框架、图标与 DMG 交付已经实施；用户试用验收待进行。代码与文档位于 ~/workspace/localflow，继续使用 Linear 的决定不变，本次未修改 Linear。
+日期：2026-10-22，Asia/Shanghai。当前版本 **0.5.3**，Agent 记忆框架、图标与 DMG 交付已经实施；用户试用验收待进行。代码与文档位于 ~/workspace/localflow，继续使用 Linear 的决定不变，本次未修改 Linear。
 
 ## 已实现
 
@@ -137,3 +137,12 @@ agent 新增 query_contexts、get_context、get_work_context 三个统一 Store 
 针对用户反馈“相同图标尺寸下主体显小”，使用内置 image_gen 沿用现有设计调整构图。母版仍为 1254×1254，按 alpha ≥200 测量，可见主体从 83.1%×80.0% 提高为 93.7%×91.1%，高度约增加 14%；App 侧栏图标容器仍为 44×44，没有改业务界面布局。保留三节点、连续路径和原配色，收紧外围透明留白，完整圆角仍可见。同尺寸前后预览及编辑提示词见 [品牌说明](../assets/brand/README.md)。
 
 图标集和 ICNS 已重建并纳入 0.5.2 App/DMG。生产构建、映像校验、复制前后签名与隔离安装副本 15 项界面/持久化流程通过；10 种图标尺寸及透明通道核对通过，包内 ICNS 与源码一致。所有业务写入临时数据目录，未修改正式项目数据；本轮仅更换视觉资产与版本，没有重复全部核心业务回归。报告 `verification/icon-report.json`、`verification/dmg-report.json`。交付 `release/LocalFlow-0.5.2-arm64.dmg`，约 127 MB；仍为本地签名、未公证。
+
+
+## 0.5.3 图标柔和浅色调整｜2026-10-22
+
+根据“图标颜色太深”的反馈，通过内置 image_gen 在现有母版上调整颜色、光照和材质：深靛蓝/高饱和紫改为明亮浅紫蓝，减轻高光和深暗部，末端改为柔和薄荷绿。保持三节点路径、饱满主体和既有 44×44 UI 容器。母版、提示词与同尺寸深浅对比见 [品牌说明](../assets/brand/README.md)。
+
+0.5.3 App/DMG 生产构建和完整签名通过；图标 10 种尺寸/透明通道、包内 ICNS 与源码一致性核对通过。安装盘校验、签名与隔离安装副本 15 项记忆/持久化界面流程通过，包含明暗主题与最小窗口；已查看浅色版小图和最终界面截图，未观察到 renderer 异常或页面级外部 HTTP 请求。报告 `verification/icon-report.json`、`verification/dmg-report.json`。本轮未改业务规则或正式项目数据，没有重复全部核心回归。用户对视觉效果的验收待实际试用。
+
+安装包 `release/LocalFlow-0.5.3-arm64.dmg`，约 127 MB。仍为本地 ad-hoc 签名、未公证；数据目录和 Agent 连接方式保持不变。源码与设计资产同步 GitHub，DMG 留在本地 release。

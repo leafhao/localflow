@@ -1,8 +1,8 @@
-# DMG 交付（0.5.2）
+# DMG 交付（0.5.3）
 
 ## 用户安装
 
-当前交付本机 Apple Silicon 安装盘：`release/LocalFlow-0.5.2-arm64.dmg`。
+当前交付本机 Apple Silicon 安装盘：`release/LocalFlow-0.5.3-arm64.dmg`。
 
 1. 从应用菜单完全退出旧 LocalFlow，关闭窗口不等于退出。
 2. 双击 DMG，将 LocalFlow 拖到右侧 **Applications / 应用程序**。
@@ -31,7 +31,7 @@ npm run verify:dmg
 `verify:dmg` 默认检查当前版本安装盘，也可指定路径：
 
 ```sh
-npm run verify:dmg -- /绝对路径/LocalFlow-0.5.2-arm64.dmg
+npm run verify:dmg -- /绝对路径/LocalFlow-0.5.3-arm64.dmg
 ```
 
 验证顺序：DMG 内部校验 → 只读挂载到独立临时目录 → 核对 App / Applications 链接、bundle ID、版本和 arm64 → 完整签名验证 → 复制 App 到隔离安装目录 → 验证复制后签名 → 卸载磁盘映像 → 启动安装副本，执行已有记忆界面和持久化流程。所有业务写入独立临时数据目录，不写正式工作区。
@@ -39,7 +39,7 @@ npm run verify:dmg -- /绝对路径/LocalFlow-0.5.2-arm64.dmg
 验证输出：
 
 - `docs/verification/dmg-report.json`：版本、体积、SHA-256、架构、签名、安装与运行流程证据。
-- `release/LocalFlow-0.5.2-arm64.dmg.sha256`：可供传输后核对的哈希。
+- `release/LocalFlow-0.5.3-arm64.dmg.sha256`：可供传输后核对的哈希。
 
 磁盘映像与校验文件不进源码 Git。签名、安装副本测试与用户验收分别记录；本轮不将打包成功等同于跨机器分发已验证。
 
@@ -57,3 +57,8 @@ npm run verify:dmg -- /绝对路径/LocalFlow-0.5.2-arm64.dmg
 ## 0.5.2 留白调整结果
 
 收紧图标透明边距，相同图标尺寸下可见主体约增加 14% 高度；设计和配色沿用上一版。新安装盘 `LocalFlow-0.5.2-arm64.dmg` 为 127,159,944 bytes，SHA-256 `5edf42d253b19b4afdaf9a6386512aa8a47f929ceada061b04924543dec1e1d3`；映像、签名与隔离安装副本的 15 项界面流程通过。最新证据见 [dmg-report.json](verification/dmg-report.json)。
+
+
+## 0.5.3 柔和浅色结果
+
+图标底色改为浅紫蓝，末端节点使用柔和薄荷绿；保持紧凑留白和图案。当前安装盘 `LocalFlow-0.5.3-arm64.dmg` 为 126,946,445 bytes，SHA-256 `a5c5578631ed2a0dfac7cd40067d9414da8cab3b823befe2852402054c4f5f6c`。映像、签名和隔离安装副本的 15 项界面流程通过；最新证据仍见 [dmg-report.json](verification/dmg-report.json)。
