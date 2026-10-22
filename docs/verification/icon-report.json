@@ -1,8 +1,37 @@
 {
-  "version": "0.5.1",
-  "verified_at": "2026-10-22T02:44:48.592273+00:00",
+  "version": "0.5.2",
+  "verified_at": "2026-10-22T02:48:05.598424+00:00",
   "master": "assets/brand/localflow-icon.png",
-  "generation": "built-in image_gen, selected original master; resizing with sips and ICNS with iconutil",
+  "generation": "built-in image_gen framing edit; platform resizing with sips, packaging with iconutil",
+  "framing_before": {
+    "canvas": [
+      1254,
+      1254
+    ],
+    "solid_bounds": [
+      106,
+      126,
+      1148,
+      1129
+    ],
+    "width_ratio": 0.8309,
+    "height_ratio": 0.7998
+  },
+  "framing_after": {
+    "canvas": [
+      1254,
+      1254
+    ],
+    "solid_bounds": [
+      40,
+      55,
+      1215,
+      1197
+    ],
+    "width_ratio": 0.937,
+    "height_ratio": 0.9107
+  },
+  "ui_container_unchanged": "44x44 CSS pixels",
   "representations": [
     {
       "file": "assets/LocalFlow.iconset/icon_16x16.png",
@@ -75,9 +104,8 @@
       ]
     }
   ],
-  "icns_sha256": "b4b7b9f3676d9808ab509ab709fa2bbda1dc6a329f548b2b475f221f7855ef70",
+  "icns_sha256": "a78bb941963896bda370bc12cea1813e3aa0399cc5726a9bae83348776a6b5fb",
   "packaged_icon_matches_source": true,
-  "ui_review": "Small icon preview and final minimum-window screenshot reviewed; local badge stays on one line",
   "dmg_report": "dmg-report.json",
-  "business_data": "all automated writes use isolated temporary workspaces"
+  "business_data": "automated writes isolated in temporary workspaces"
 }

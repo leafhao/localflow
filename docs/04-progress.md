@@ -1,6 +1,6 @@
 # 当前进度与验证记录
 
-日期：2026-10-22，Asia/Shanghai。当前版本 **0.5.1**，Agent 记忆框架、图标与 DMG 交付已经实施；用户试用验收待进行。代码与文档位于 ~/workspace/localflow，继续使用 Linear 的决定不变，本次未修改 Linear。
+日期：2026-10-22，Asia/Shanghai。当前版本 **0.5.2**，Agent 记忆框架、图标与 DMG 交付已经实施；用户试用验收待进行。代码与文档位于 ~/workspace/localflow，继续使用 Linear 的决定不变，本次未修改 Linear。
 
 ## 已实现
 
@@ -130,3 +130,10 @@ agent 新增 query_contexts、get_context、get_work_context 三个统一 Store 
 生产构建、完整签名与 0.5.1 DMG 生成通过；DMG 校验和隔离安装副本的 15 项记忆/持久化流程通过，未观察到 renderer 异常或页面级外部 HTTP 请求。10 种图标尺寸与透明通道已检查，打包 App 内 ICNS 与源码资产哈希一致，并查看小尺寸图标与最终最小窗口截图。证据 `verification/icon-report.json`、`verification/dmg-report.json`。未改数据库和业务规则，本轮未重复全部核心回归，也未重跑系统通知横幅专项。真实项目不用于测试。
 
 安装包 `release/LocalFlow-0.5.1-arm64.dmg`，约 126 MB；替换旧 App 后重新启动可使用新标识。仍为本地 ad-hoc 签名、未公证；App 数据目录不变。设计与打包资产随源码提交 GitHub，DMG 仍在本地 release。图标与界面体验待用户试用。
+
+
+## 0.5.2 图标留白调整｜2026-10-22
+
+针对用户反馈“相同图标尺寸下主体显小”，使用内置 image_gen 沿用现有设计调整构图。母版仍为 1254×1254，按 alpha ≥200 测量，可见主体从 83.1%×80.0% 提高为 93.7%×91.1%，高度约增加 14%；App 侧栏图标容器仍为 44×44，没有改业务界面布局。保留三节点、连续路径和原配色，收紧外围透明留白，完整圆角仍可见。同尺寸前后预览及编辑提示词见 [品牌说明](../assets/brand/README.md)。
+
+图标集和 ICNS 已重建并纳入 0.5.2 App/DMG。生产构建、映像校验、复制前后签名与隔离安装副本 15 项界面/持久化流程通过；10 种图标尺寸及透明通道核对通过，包内 ICNS 与源码一致。所有业务写入临时数据目录，未修改正式项目数据；本轮仅更换视觉资产与版本，没有重复全部核心业务回归。报告 `verification/icon-report.json`、`verification/dmg-report.json`。交付 `release/LocalFlow-0.5.2-arm64.dmg`，约 127 MB；仍为本地签名、未公证。

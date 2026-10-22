@@ -1,7 +1,7 @@
 {
   "name": "localflow",
   "productName": "LocalFlow",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "private": true,
   "description": "Offline personal project management with local AI integration",
   "main": "dist/desktop/main.cjs",

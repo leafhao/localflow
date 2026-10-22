@@ -1,8 +1,8 @@
-# 使用、备份与 Agent 接入（0.5.1）
+# 使用、备份与 Agent 接入（0.5.2）
 
 ## 打开与升级
 
-退出旧 LocalFlow（应用菜单 → 退出，关闭窗口不等于退出），双击 release/mac-arm64/LocalFlow.app。当前侧栏版本为 v0.5.1。已复制到其他位置的旧 App 需手动替换。工作区数据不放在源码里，更换 App 不删除数据。
+退出旧 LocalFlow（应用菜单 → 退出，关闭窗口不等于退出），双击 release/mac-arm64/LocalFlow.app。当前侧栏版本为 v0.5.2。已复制到其他位置的旧 App 需手动替换。工作区数据不放在源码里，更换 App 不删除数据。
 
 默认 `~/Library/Application Support/LocalFlow/localflow.sqlite`，附件在 assets，界面草稿在 desktop-profile。首次升级旧库会先保存 migrations/before-v2-*.sqlite。不要用旧版 App 打开升级后的库；需要回退时使用独立目录和升级前快照。`LOCALFLOW_DATA_DIR` 可指定独立目录，桌面与 CLI/MCP 必须保持一致。不要把活动数据库放同步盘或网络共享盘。
 
