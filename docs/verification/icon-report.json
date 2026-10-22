@@ -1,26 +1,10 @@
 {
-  "version": "0.5.3",
-  "verified_at": "2026-10-22T02:51:19.807882+00:00",
+  "version": "0.5.4",
+  "verified_at": "2026-10-22T02:54:46.803967+00:00",
   "master": "assets/brand/localflow-icon.png",
-  "generation": "built-in image_gen palette/light/material edit; mechanical platform resizing with sips and packaging with iconutil",
-  "palette_reference_version": "0.5.2",
+  "generation": "built-in image_gen medium-tone color edit; mechanical resampling with sips and packaging with iconutil",
+  "reference_version": "0.5.3",
   "before": {
-    "canvas": [
-      1254,
-      1254
-    ],
-    "solid_bounds": [
-      40,
-      55,
-      1215,
-      1197
-    ],
-    "width_ratio": 0.937,
-    "height_ratio": 0.9107,
-    "mean_encoded_rgb_luma": 85.2,
-    "dark_pixel_fraction_luma_below_100": 0.7714
-  },
-  "after": {
     "canvas": [
       1254,
       1254
@@ -35,6 +19,22 @@
     "height_ratio": 0.9147,
     "mean_encoded_rgb_luma": 190.6,
     "dark_pixel_fraction_luma_below_100": 0.001
+  },
+  "after": {
+    "canvas": [
+      1254,
+      1254
+    ],
+    "solid_bounds": [
+      35,
+      51,
+      1219,
+      1201
+    ],
+    "width_ratio": 0.9442,
+    "height_ratio": 0.9171,
+    "mean_encoded_rgb_luma": 150.4,
+    "dark_pixel_fraction_luma_below_100": 0.0391
   },
   "ui_container": "unchanged, 44x44 CSS pixels",
   "representations": [
@@ -109,8 +109,8 @@
       ]
     }
   ],
-  "icns_sha256": "216e7a51716c10aa029043f36831502503c864db28eeac7299b1eebd22b44f42",
+  "icns_sha256": "03761c4bbb4585fecb9cb74cccf06ef9a7fcca23c7acf122ec2bce9c324a1fe8",
   "packaged_icon_matches_source": true,
   "dmg_report": "dmg-report.json",
-  "business_data": "all writes isolated in temporary workspaces"
+  "business_data": "all automated writes isolated in temporary workspaces"
 }

@@ -1,6 +1,6 @@
 # 当前进度与验证记录
 
-日期：2026-10-22，Asia/Shanghai。当前版本 **0.5.3**，Agent 记忆框架、图标与 DMG 交付已经实施；用户试用验收待进行。代码与文档位于 ~/workspace/localflow，继续使用 Linear 的决定不变，本次未修改 Linear。
+日期：2026-10-22，Asia/Shanghai。当前版本 **0.5.4**，Agent 记忆框架、图标与 DMG 交付已经实施；用户试用验收待进行。代码与文档位于 ~/workspace/localflow，继续使用 Linear 的决定不变，本次未修改 Linear。
 
 ## 已实现
 
@@ -146,3 +146,12 @@ agent 新增 query_contexts、get_context、get_work_context 三个统一 Store 
 0.5.3 App/DMG 生产构建和完整签名通过；图标 10 种尺寸/透明通道、包内 ICNS 与源码一致性核对通过。安装盘校验、签名与隔离安装副本 15 项记忆/持久化界面流程通过，包含明暗主题与最小窗口；已查看浅色版小图和最终界面截图，未观察到 renderer 异常或页面级外部 HTTP 请求。报告 `verification/icon-report.json`、`verification/dmg-report.json`。本轮未改业务规则或正式项目数据，没有重复全部核心回归。用户对视觉效果的验收待实际试用。
 
 安装包 `release/LocalFlow-0.5.3-arm64.dmg`，约 127 MB。仍为本地 ad-hoc 签名、未公证；数据目录和 Agent 连接方式保持不变。源码与设计资产同步 GitHub，DMG 留在本地 release。
+
+
+## 0.5.4 图标恢复中等明度色彩｜2026-10-22
+
+用户反馈 0.5.3“太淡、像水洗失色”。通过内置 image_gen 在同一图案上恢复中等明度、适度饱和的蓝紫与青绿，减少泛白高光覆盖，保持三节点路径、紧凑构图和 44×44 UI 容器。可见主体像素的加权编码 RGB 平均明度由上一版 190.6 调至 150.4，视觉检查恢复清晰色彩与层次；这个数值是资产分析，不代替用户视觉验收。三版同尺寸对比与提示词见 [品牌说明](../assets/brand/README.md)。
+
+生产构建、完整签名和 0.5.4 DMG 通过；10 种图标尺寸/透明通道、包内 ICNS 与源码一致性核对通过。磁盘映像、复制前后签名及隔离安装副本的 15 项界面/持久化流程通过，没有 renderer 异常或页面级外部 HTTP 请求。本轮只改视觉资产和版本，所有自动写入临时工作区，不改真实项目数据；未重复核心业务全量回归。报告 `verification/icon-report.json`、`verification/dmg-report.json`。
+
+交付 `release/LocalFlow-0.5.4-arm64.dmg`，约 127 MB；源码和设计资产同步 GitHub。签名与数据目录、Agent 连接方式沿用原方案。视觉结果等待用户试用。
