@@ -1,6 +1,7 @@
 import {
   app,
   BrowserWindow,
+  nativeTheme,
   ipcMain,
   dialog,
   Menu,
@@ -58,6 +59,15 @@ if (!app.requestSingleInstanceLock()) {
   app
     .whenReady()
     .then(async () => {
+      try {
+        const mode = JSON.parse(
+          readFileSync(join(profile, "appearance.json"), "utf8"),
+        ).theme;
+        if (["system", "light", "dark"].includes(mode))
+          nativeTheme.themeSource = mode;
+      } catch {
+        /* 首次启动跟随系统 */
+      }
       store = new Store();
       await store.dailyBackup();
       const page = join(__dirname, "../ui/index.html");
@@ -74,6 +84,19 @@ if (!app.requestSingleInstanceLock()) {
           if ((operations as readonly string[]).includes(operation))
             return store.call(operation as Operation, input);
           const data = (input || {}) as any;
+          if (operation === "appearance") {
+            if (!["system", "light", "dark"].includes(data.theme))
+              throw new Error("无效主题");
+            nativeTheme.themeSource = data.theme;
+            win.setBackgroundColor(
+              nativeTheme.shouldUseDarkColors ? "#101115" : "#fafafb",
+            );
+            writeFileSync(
+              join(profile, "appearance.json"),
+              JSON.stringify({ theme: data.theme }),
+            );
+            return true;
+          }
           if (operation === "pending_navigation") {
             const value = pendingIssue;
             pendingIssue = null;
@@ -274,7 +297,9 @@ if (!app.requestSingleInstanceLock()) {
           minWidth: 1040,
           minHeight: 700,
           title: "LocalFlow",
-          backgroundColor: "#101115",
+          backgroundColor: nativeTheme.shouldUseDarkColors
+            ? "#101115"
+            : "#fafafb",
           webPreferences: {
             preload: join(__dirname, "preload.cjs"),
             contextIsolation: true,

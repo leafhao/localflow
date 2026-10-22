@@ -448,3 +448,45 @@ test("恢复快照保存失败则拒绝删除并保留全部数据", () => {
     f.cleanup();
   }
 });
+
+test("排除已关闭状态可保存为视图并由查询复用，旧视图默认不排除", () => {
+  const f = fixture();
+  try {
+    task(f.store, f.project, "进行中", { status: "in_progress" });
+    task(f.store, f.project, "已完成", { status: "done" });
+    task(f.store, f.project, "已取消", { status: "cancelled" });
+    const filters = {
+      project_id: f.project.id,
+      exclude_statuses: ["done", "cancelled"],
+    };
+    const view: any = f.store.call("save_entity", {
+      kind: "view",
+      data: {
+        name: "未完成",
+        filters,
+        sort: "rank",
+        group: "none",
+        layout: "tree",
+      },
+    });
+    assert.deepEqual(
+      view.data.filters.exclude_statuses,
+      filters.exclude_statuses,
+    );
+    const result: any = f.store.call("query_issues", {
+      filters: view.data.filters,
+    });
+    assert.equal(result.total, 1);
+    assert.equal(result.items[0].title, "进行中");
+    assert.equal(
+      (
+        f.store.call("query_issues", {
+          filters: { project_id: f.project.id },
+        }) as any
+      ).total,
+      3,
+    );
+  } finally {
+    f.cleanup();
+  }
+});

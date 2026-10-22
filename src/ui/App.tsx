@@ -14,6 +14,7 @@ import {
   type Operation,
 } from "../core/model";
 import { Advanced, screens } from "./Advanced";
+import { ThemePicker, readPreference, writePreference } from "./Appearance";
 import { TaskTable } from "./TaskTable";
 import {
   Attachments,
@@ -28,6 +29,7 @@ declare global {
       call: (
         operation:
           | Operation
+          | "appearance"
           | "backup"
           | "export"
           | "import"
@@ -85,8 +87,10 @@ const localDay = () => new Date().toLocaleDateString("en-CA");
 
 export function App() {
   const [state, setState] = useState<State | null>(null),
-    [projectId, setProjectId] = useState("all"),
-    [view, setView] = useState("board"),
+    [projectId, setProjectId] = useState(() =>
+      readPreference("project", "all"),
+    ),
+    [view, setView] = useState(() => readPreference("view", "board")),
     [search, setSearch] = useState(""),
     [status, setStatus] = useState("all"),
     [archived, setArchived] = useState(false),
@@ -132,8 +136,8 @@ export function App() {
   const [deleteName, setDeleteName] = useState("");
   const [screen, setScreen] = useState("tasks"),
     [filters, setFilters] = useState<Filters>(() => filterSchema.parse({})),
-    [sort, setSort] = useState("priority"),
-    [group, setGroup] = useState("status"),
+    [sort, setSort] = useState(() => readPreference("sort", "priority")),
+    [group, setGroup] = useState(() => readPreference("group", "status")),
     [selected, setSelected] = useState<string[]>([]),
     [showFilters, setShowFilters] = useState(false),
     [savedViewName, setSavedViewName] = useState<string | null>(null),
@@ -216,6 +220,29 @@ export function App() {
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
   }, []);
+  useEffect(() => {
+    writePreference("project", projectId);
+    writePreference("view", view);
+    writePreference("sort", sort);
+    writePreference("group", group);
+  }, [projectId, view, sort, group]);
+  useEffect(() => {
+    if (
+      state &&
+      projectId !== "all" &&
+      !state.projects.some((p) => p.id === projectId)
+    )
+      setProjectId("all");
+  }, [state, projectId]);
+  useEffect(() => {
+    setSelected([]);
+  }, [projectId, status, search, archived, filters]);
+  const resetFilters = () => {
+    setFilters(filterSchema.parse({}));
+    setStatus("all");
+    setSearch("");
+    setArchived(false);
+  };
   const project = state?.projects.find((p) => p.id === projectId);
   const tasks = useMemo(() => {
     const result = (state?.issues || []).filter((t) =>
@@ -280,6 +307,12 @@ export function App() {
         !i.archived &&
         (projectId === "all" || i.project_id === projectId),
     ) || [];
+  const scopeTotal = (state?.issues || []).filter(
+    (i) =>
+      !i.deleted_at &&
+      i.archived === archived &&
+      (projectId === "all" || i.project_id === projectId),
+  ).length;
   const blocked = (task: Issue) =>
     task.blocked_by.filter((id) => {
       const t = state?.issues.find((i) => i.id === id);
@@ -387,7 +420,7 @@ export function App() {
       setSort("rank");
     });
   const applyView = (entity: any) => {
-    const f = entity.data.filters;
+    const f = filterSchema.parse(entity.data.filters);
     setScreen("tasks");
     setFilters(f);
     setProjectId(f.project_id);
@@ -472,7 +505,7 @@ export function App() {
           }}
         >
           <span className="nav-symbol">▦</span>所有项目
-          <span className="count">
+          <span className="count" title="未完成任务数">
             {
               state.issues.filter(
                 (i) => !i.deleted_at && !i.archived && !isClosed(i),
@@ -509,7 +542,7 @@ export function App() {
             >
               <span className="project-dot" style={{ background: p.color }} />
               {p.name}
-              <span className="count">
+              <span className="count" title="未完成任务数">
                 {
                   state.issues.filter(
                     (i) =>
@@ -537,6 +570,23 @@ export function App() {
           />
           显示归档项目
         </label>
+        {state.entities.some((e) => e.kind === "view") && (
+          <div className="saved-view-nav">
+            <div className="nav-label">常用视图</div>
+            {state.entities
+              .filter((e) => e.kind === "view")
+              .map((e) => (
+                <button
+                  key={e.id}
+                  className="nav-item"
+                  onClick={() => applyView(e)}
+                  title={e.data.name}
+                >
+                  ◇ {e.data.name}
+                </button>
+              ))}
+          </div>
+        )}
         <div className="feature-nav">
           {Object.entries(screens).map(([key, name]) => (
             <button
@@ -598,7 +648,7 @@ export function App() {
             </button>
           )}
           <p title={state.dataDir}>{state.dataDir}</p>
-          <span className="version">v0.2.1 · 数据保存在这台电脑</span>
+          <span className="version">v0.3.0 · 数据保存在这台电脑</span>
         </div>
       </aside>
       <main className="workspace">
@@ -607,6 +657,7 @@ export function App() {
             工作区 <span>/</span> {project?.name || "所有项目"}
           </div>
           <div className="header-right">
+            <ThemePicker />
             <button
               aria-label="命令面板"
               onClick={() => {
@@ -725,6 +776,7 @@ export function App() {
                 {[
                   ["board", "▥ 看板"],
                   ["list", "☷ 列表"],
+                  ["tree", "任务树"],
                   ["milestones", "◈ 里程碑"],
                 ].map(([key, label]) => (
                   <button
@@ -740,7 +792,7 @@ export function App() {
                 <input
                   id="search"
                   aria-label="搜索任务"
-                  placeholder="搜索任务…  ⌘K"
+                  placeholder="搜索编号、标题、内容…"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                 />
@@ -809,6 +861,122 @@ export function App() {
                 </button>
               </div>
             )}
+            <div className="quick-filters" aria-label="快捷筛选">
+              {[
+                ["全部", "all", "any", false],
+                ["未完成", "all", "any", true],
+                ["进行中", "in_progress", "any", false],
+                ["待验收", "review", "any", false],
+                ["今天到期", "all", "today", true],
+                ["已逾期", "all", "overdue", true],
+              ].map(([label, nextStatus, due, openOnly]) => {
+                const excluded = openOnly
+                  ? state.settings.workflow
+                      .filter((w) => ["done", "cancelled"].includes(w.category))
+                      .map((w) => w.id)
+                  : [];
+                const current =
+                  status === nextStatus &&
+                  filters.due === due &&
+                  JSON.stringify(filters.exclude_statuses) ===
+                    JSON.stringify(excluded);
+                return (
+                  <button
+                    key={String(label)}
+                    aria-pressed={current}
+                    className={current ? "active" : ""}
+                    onClick={() => {
+                      setStatus(String(nextStatus));
+                      setArchived(false);
+                      setFilters({
+                        ...filters,
+                        due: due as Filters["due"],
+                        exclude_statuses: excluded,
+                      });
+                    }}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+              <span className="result-count" role="status">
+                显示 {tasks.length} / {scopeTotal} 项
+                {archived ? "（归档）" : ""}
+              </span>
+            </div>
+            <div className="filter-summary">
+              {search && (
+                <button onClick={() => setSearch("")}>搜索：{search} ×</button>
+              )}
+              {status !== "all" && (
+                <button onClick={() => setStatus("all")}>
+                  状态：{statusNames[status]} ×
+                </button>
+              )}
+              {filters.priority >= 0 && (
+                <button
+                  onClick={() => setFilters({ ...filters, priority: -1 })}
+                >
+                  优先级：{priorities[filters.priority]} ×
+                </button>
+              )}
+              {filters.label && (
+                <button onClick={() => setFilters({ ...filters, label: "" })}>
+                  标签：{filters.label} ×
+                </button>
+              )}
+              {filters.assignee_id !== "all" && (
+                <button
+                  onClick={() => setFilters({ ...filters, assignee_id: "all" })}
+                >
+                  负责人：
+                  {state.entities.find((e) => e.id === filters.assignee_id)
+                    ?.data.name || "未分配"}{" "}
+                  ×
+                </button>
+              )}
+              {filters.cycle_id !== "all" && (
+                <button
+                  onClick={() => setFilters({ ...filters, cycle_id: "all" })}
+                >
+                  迭代：
+                  {state.entities.find((e) => e.id === filters.cycle_id)?.data
+                    .name || "未分配"}{" "}
+                  ×
+                </button>
+              )}
+              {filters.due !== "any" && (
+                <button onClick={() => setFilters({ ...filters, due: "any" })}>
+                  到期：
+                  {
+                    { today: "今天", overdue: "已逾期", week: "未来七天" }[
+                      filters.due
+                    ]
+                  }{" "}
+                  ×
+                </button>
+              )}
+              {!!filters.exclude_statuses.length && (
+                <button
+                  onClick={() =>
+                    setFilters({ ...filters, exclude_statuses: [] })
+                  }
+                >
+                  隐藏已关闭 ×
+                </button>
+              )}
+              {(search ||
+                status !== "all" ||
+                archived ||
+                filters.priority >= 0 ||
+                filters.label ||
+                filters.assignee_id !== "all" ||
+                filters.cycle_id !== "all" ||
+                filters.due !== "any" ||
+                filters.exclude_statuses.length > 0) && (
+                <button onClick={resetFilters}>清除全部筛选</button>
+              )}
+            </div>
             <div className="extended-toolbar">
               <button onClick={() => setShowFilters(!showFilters)}>
                 高级筛选
@@ -847,7 +1015,7 @@ export function App() {
                   </option>
                 ))}
               </select>
-              <button onClick={() => setView("tree")}>任务树</button>
+
               <button onClick={() => setSavedViewName("")}>保存当前视图</button>
               <button onClick={() => setSelected(tasks.map((i) => i.id))}>
                 选择全部
@@ -1045,9 +1213,7 @@ export function App() {
                 </label>
                 <button
                   onClick={() => {
-                    setFilters(filterSchema.parse({}));
-                    setStatus("all");
-                    setSearch("");
+                    resetFilters();
                   }}
                 >
                   重置筛选
@@ -1242,6 +1408,19 @@ export function App() {
                 selected={selected}
                 onSelect={toggleSelected}
                 onOpen={openTask}
+                busy={busy}
+                onStatus={(task, next) => {
+                  void move(task, next);
+                }}
+                onPriority={(task, priority) => {
+                  void run(async () => {
+                    await window.localflow.call("update_issue", {
+                      id: task.id,
+                      revision: task.revision,
+                      patch: { priority },
+                    });
+                  });
+                }}
                 onReorder={(id, delta) => {
                   const index = tasks.findIndex((i) => i.id === id),
                     target = tasks[index + delta];

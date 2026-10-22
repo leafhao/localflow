@@ -107,6 +107,7 @@ export const milestoneInput = z
   })
   .strict();
 export const filterSchema = z.object({
+  exclude_statuses: z.array(z.string()).default([]),
   project_id: z.string().default("all"),
   status: z.string().default("all"),
   priority: z.number().int().min(-1).max(3).default(-1),
@@ -328,6 +329,7 @@ export function matches(i: Issue, f: Filters, today: string) {
   const end = week.toISOString().slice(0, 10);
   return (
     !i.deleted_at &&
+    !(f.exclude_statuses || []).includes(i.status) &&
     i.archived === f.archived &&
     (f.project_id === "all" || i.project_id === f.project_id) &&
     (f.status === "all" || i.status === f.status) &&
