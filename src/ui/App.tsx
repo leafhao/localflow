@@ -1,3 +1,4 @@
+import { RemoteBackupWarning } from "./RemoteBackupSettings";
 import brandIcon from "../../assets/LocalFlow.iconset/icon_128x128@2x.png";
 import { appVersion } from "../core/version";
 import { AgentMemory } from "./AgentMemory";
@@ -48,6 +49,10 @@ declare global {
           | "list_backups"
           | "reveal_backup"
           | "desktop_preferences"
+          | "remote_backup_state"
+          | "remote_backup_save"
+          | "remote_backup_run"
+          | "remote_backup_test"
           | "test_notification"
           | "notification_settings"
           | "reveal_app"
@@ -740,6 +745,7 @@ export function App() {
             </button>
           </div>
         </header>
+        <RemoteBackupWarning onOpen={() => setScreen("backup")} />
         <TimeTracker state={state} refresh={refresh} compact />
         {screen === "agent_memory" ? (
           <AgentMemory state={state} refresh={refresh} projectId={projectId} />

@@ -1,0 +1,24 @@
+{
+  "version": "0.6.1",
+  "sdkVersion": "3.1155.0",
+  "coreTests": {
+    "passed": 57,
+    "failed": 0
+  },
+  "electronRuntimeS3Tests": {
+    "passed": 4,
+    "failed": 0
+  },
+  "protocolChecks": [
+    "独立重算并验证SigV4签名",
+    "Path-Style及中文目录前缀",
+    "Put/Get/Delete与上传回读SHA256校验",
+    "含附件归档独立SQLite恢复",
+    "403/重定向/内容损坏/超时",
+    "双密钥加密接口及保留/清除/目标变化",
+    "Virtual-Hosted-Style参数保存",
+    "旧rclone配置停用迁移"
+  ],
+  "realCloudAccountTested": false,
+  "keychainAuthorizationTested": false
+}

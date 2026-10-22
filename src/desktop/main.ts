@@ -8,6 +8,7 @@ import {
   Notification,
   shell,
   clipboard,
+  safeStorage,
 } from "electron";
 import { join, basename } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -19,6 +20,7 @@ import {
   mkdirSync,
   readdirSync,
 } from "node:fs";
+import { RemoteBackup } from "./remote-backup";
 import { Store, defaultDataDir } from "../core/store";
 import { operations, type Operation } from "../core/model";
 
@@ -70,6 +72,24 @@ if (!app.requestSingleInstanceLock()) {
       }
       store = new Store();
       await store.dailyBackup();
+      let remoteBackup: RemoteBackup | null = null;
+      try {
+        remoteBackup = new RemoteBackup(
+          store.dataDir,
+          (path) => store.bundle(path),
+          {
+            encrypt: async (text) => {
+              if (!(await safeStorage.isAsyncEncryptionAvailable()))
+                throw new Error("钥匙串不可用");
+              return safeStorage.encryptStringAsync(text);
+            },
+            decrypt: async (value) =>
+              (await safeStorage.decryptStringAsync(value)).result,
+          },
+        );
+      } catch {
+        /* 配置损坏不阻断离线项目管理，在备份页给出错误 */
+      }
       const page = join(__dirname, "../ui/index.html");
       const pageURL = pathToFileURL(page).href;
       ipcMain.handle(
@@ -84,6 +104,20 @@ if (!app.requestSingleInstanceLock()) {
           if ((operations as readonly string[]).includes(operation))
             return store.call(operation as Operation, input);
           const data = (input || {}) as any;
+          if (operation.startsWith("remote_backup_")) {
+            if (!remoteBackup)
+              throw new Error(
+                "远程备份配置无法读取，请保留 remote-backup.json 并联系修复；本地工作不受影响",
+              );
+            if (operation === "remote_backup_state")
+              return remoteBackup.state();
+            if (operation === "remote_backup_save")
+              return remoteBackup.save(input);
+            if (operation === "remote_backup_run")
+              return remoteBackup.run("backup");
+            if (operation === "remote_backup_test")
+              return remoteBackup.run("test");
+          }
           if (operation === "appearance") {
             if (!["system", "light", "dark"].includes(data.theme))
               throw new Error("无效主题");
@@ -394,6 +428,35 @@ if (!app.requestSingleInstanceLock()) {
       if (app.isPackaged) app.setAsDefaultProtocolClient("localflow");
       createWindow();
       checkDue();
+      const checkRemoteBackup = async () => {
+        try {
+          const result = await remoteBackup?.tick();
+          if (
+            result &&
+            !result.ok &&
+            store.state().settings.notifications &&
+            Notification.isSupported()
+          ) {
+            const n = retainNotification(
+              new Notification({
+                title: "LocalFlow 远程备份失败",
+                body: "本地数据仍保留。请到备份与恢复查看详情并重试。",
+              }),
+            );
+            n.on("failed", () => {});
+            n.on("click", () => {
+              win?.show();
+              win?.focus();
+            });
+            n.show();
+          }
+        } catch {
+          /* 备份页保留最近结果；磁盘写入失败不影响业务进程 */
+        }
+      };
+      void checkRemoteBackup();
+      const remoteBackups = setInterval(() => void checkRemoteBackup(), 60000);
+      app.on("before-quit", () => clearInterval(remoteBackups));
       const reminders = setInterval(checkDue, 60000);
       app.on("before-quit", () => clearInterval(reminders));
       app.on("activate", () => {

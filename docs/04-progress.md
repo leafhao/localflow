@@ -155,3 +155,21 @@ agent 新增 query_contexts、get_context、get_work_context 三个统一 Store 
 生产构建、完整签名和 0.5.4 DMG 通过；10 种图标尺寸/透明通道、包内 ICNS 与源码一致性核对通过。磁盘映像、复制前后签名及隔离安装副本的 15 项界面/持久化流程通过，没有 renderer 异常或页面级外部 HTTP 请求。本轮只改视觉资产和版本，所有自动写入临时工作区，不改真实项目数据；未重复核心业务全量回归。报告 `verification/icon-report.json`、`verification/dmg-report.json`。
 
 交付 `release/LocalFlow-0.5.4-arm64.dmg`，约 127 MB；源码和设计资产同步 GitHub。签名与数据目录、Agent 连接方式沿用原方案。视觉结果等待用户试用。
+
+
+## 0.6.0 WebDAV / rclone 完整备份｜2026-10-22
+
+用户取消同步/多人协作，仅授权增加远程备份。先整理[范围与设计](16-remote-backup.md)，再增加桌面主进程RemoteBackup服务及备份页：默认关闭、WebDAV HTTPS/应用密码或已配置rclone remote、手动与每小时/每天定时、连接测试、独立归档上传、回读SHA256校验、最近记录和全局失败提示。归档使用现有Store.bundle，含本地附件；不复制活动数据库、不覆盖远端历史、不自动恢复。WebDAV密码使用safeStorage异步API加密，配置与密码不进入工作区导出，rclone不通过shell执行。定时仅App进程运行时有效，失败一小时后重试，换目标独立计算到期；本地保留20份，远端不自动清理。
+
+核心/真实MCP/远程备份54/54、源码与打包版新界面各8项、原有离线扩展回归与DMG隔离安装15项记忆流程通过。真实官方rclone v1.75.2在临时local remote完成测试、上传/回读与独立恢复；修正真实程序单文件复制不支持过滤参数、二进制回读必须buffer编码两个兼容问题。WebDAV模拟服务覆盖认证失败、拒绝重定向、损坏及超时。所有测试写入临时工作区；正式工作区保持0项目/0任务/0上下文，未创建远端配置。
+
+产物release/LocalFlow-0.6.0-arm64.dmg；校验、签名和本机Applications更新完成，旧安装副本保留在release/previous-installed-0.5.4-20261022.app。证据见verification/remote-backup-*.json与dmg-report.json。真实服务账户和系统钥匙串授权尚未验收，未宣称已连接用户网盘；仍采用本地ad-hoc签名、未公证。未做同步/协作或常驻守护进程。
+
+
+## 0.6.1 S3兼容存储配置更正｜2026-10-22
+
+用户澄清所说rclone是截图所示S3兼容云存储配置。移除外部命令行进程与程序路径/remote字段，改内置AWS SDK v3：Endpoint、Region、Access Key ID、Secret Access Key、Bucket、目录前缀、Path-Style/Virtual-Hosted-Style。按用户截图预填CSTCloud端点、us-east-1、Path-Style，未猜测截断Bucket或获取隐藏密钥。双密钥使用safeStorage整体加密，不进入state或业务导出；修改目标需重填。旧rclone配置转停用S3，不执行外部命令。WebDAV和归档/调度/恢复边界保留。
+
+全量57/57；S3签名/协议/恢复等4项另在实际Electron Node运行时通过；源码及打包版表单各6项通过，DMG校验、签名与隔离安装15项记忆流程通过。S3模拟协议服务独立重算SigV4，覆盖中文前缀、Bucket、读写删除、403/重定向/损坏/超时、双密钥保留/清除和迁移；完整包可恢复附件。本机Applications更新0.6.1，旧0.6.0安装副本保留，正式业务内容不变且未配置远端。
+
+产物release/LocalFlow-0.6.1-arm64.dmg；证据verification/s3-backup-protocol.json、remote-backup-source.json、remote-backup-packaged.json、remote-backup-installed.json、dmg-report.json。尚未验证真实CSTCloud账户和系统钥匙串授权，也未进行真实供应商端到端验收；功能等待用户填写配置试用。未增加同步/多人协作。

@@ -1,4 +1,4 @@
-# 架构、数据与接口（0.5.0）
+# 架构、数据与接口（0.6.1）
 
 ## 分层
 
@@ -73,3 +73,11 @@ MCP 工具支持项目/任务/里程碑/实体 CRUD、评论、分页读取、�
 节点记忆修改自动保留历史且不允许改作用域。绑定按 client/session_key 隔离，revision 防止同一会话并发覆盖；上下文指纹覆盖完整有效来源、任务与祖先版本，不依赖启动包的显示裁剪。保存检查点、任务 handoff 与绑定在同一个事务里完成；版本变化或失效目标导致整次拒绝，返回成功回执后才能宣称已持久化。
 
 数据继续使用 SQLite schema/JSON v2，新增实体需要新版理解；不能因为格式号相同便用旧版恢复新记录。检查点只保留提交摘要和成果位置，不抓取聊天全文，也不强制未接入的 Agent 客户端调用接口。
+
+## 可选远程备份（0.6.1）
+
+renderer经remote_backup_state/save/run/test白名单调用主进程RemoteBackup。归档始终由统一Store.bundle生成；WebDAV通过Node fetch，S3通过内置AWS SDK v3和显式凭据/SigV4上传及有界下载，再校验SHA256。S3支持自定义Endpoint/Region、Bucket/前缀和两种URL风格，禁止账户默认发现和Region重定向，不执行任何外部命令。使用WHEN_REQUIRED校验配置兼容第三方端点，但不削弱最终完整回读校验。
+
+remote-backup.json独立于业务导出，WebDAV密码和S3凭据分别safeStorage异步加密；界面只取hasPassword/hasS3Credentials。原子写入、进程内互斥、持久化状态、到期调度、失败每小时重试沿用现有机制。旧rclone配置仅迁移为停用S3，不能自动上传；无凭据不启动S3定时。生产端点HTTPS，隔离测试可用回环HTTP，renderer继续禁止外网。
+
+默认关闭，不增加服务器或常驻服务；完全退出后暂停。不提供多用户、跨设备合并、远端自动清理或自动恢复。控制台下载归档后复用原有恢复流程。

@@ -28,3 +28,6 @@ __pycache__/
 # Disk image installers
 *.dmg
 *.dmg.sha256
+
+# Per-machine remote backup configuration and encrypted credentials
+remote-backup.json

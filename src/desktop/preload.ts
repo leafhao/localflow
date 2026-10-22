@@ -2,6 +2,10 @@ import { contextBridge, ipcRenderer } from "electron";
 import { operations } from "../core/model";
 const allowed = new Set<string>([
   ...operations,
+  "remote_backup_state",
+  "remote_backup_save",
+  "remote_backup_run",
+  "remote_backup_test",
   "appearance",
   "backup",
   "export",

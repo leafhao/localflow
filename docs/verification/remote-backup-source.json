@@ -1,0 +1,16 @@
+{
+  "version": "0.6.1",
+  "packaged": false,
+  "checks": [
+    "WebDAV入口保留，默认不联网，拒绝不安全地址",
+    "S3表单与截图字段一致，不再要求命令行程序",
+    "密钥默认遮罩可切换显示，缺少另一项不能保存",
+    "配置保存与URL风格切换，未配置凭据不发起请求",
+    "最小窗口表单无横向溢出",
+    "重启后非敏感配置保留，状态不返回密钥"
+  ],
+  "errors": [],
+  "rendererRequests": [],
+  "realCloudAccountTested": false,
+  "keychainAuthorizationTested": false
+}

@@ -46,6 +46,14 @@
 
 最稳妥的人工验证：保留原目录 → 创建独立目录 → 用 CLI 导入 JSON 或复制 SQLite 备份为 localflow.sqlite → 指定独立目录启动核对。不要只复制活动数据库主文件或与旧 WAL/SHM 混用。需要附件恢复请使用完整归档。
 
+### WebDAV / S3 兼容存储远程备份（0.6.1）
+
+备份页面顶部选择WebDAV或S3。S3提供Endpoint、Region、Access Key ID、Secret Access Key、Bucket、前缀以及Path-Style/Virtual-Hosted-Style，按截图默认CSTCloud端点、us-east-1和Path-Style。通过内置SDK直连，不安装或执行rclone。两项密钥一起保存，加密保存在本机，API不回显，不进入归档；两项留空保持，修改Endpoint/Region/Bucket需重填。WebDAV仍使用已有HTTPS目录、用户名和应用密码。
+
+保存后测试读写（仅创建/回读/删除唯一测试文件），手动或启用每小时/每天备份。完整备份含附件、独立命名并回读校验；远端不自动清理，本地保留20份。定时仅在App进程运行时生效，失败一小时后重试，完全退出后暂停。全局失败提示和最近记录区分上传与校验。凭据无法解密时重填，不降级明文。
+
+恢复时在服务商控制台下载所需.localflow，再用“从备份恢复…”，不会自动合并数据。本轮不提供远端浏览和一键远端恢复。详见[远程备份](16-remote-backup.md)。
+
 ## CLI
 
 先构建，之后可直接使用：

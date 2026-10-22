@@ -1,3 +1,4 @@
+import { RemoteBackupSettings } from "./RemoteBackupSettings";
 import { appVersion } from "../core/version";
 import { useEffect, useState } from "react";
 import { secondsFor, duration } from "./TimeTracker";
@@ -607,6 +608,7 @@ export function Advanced({
       )}
       {screen === "backup" && (
         <>
+          <RemoteBackupSettings />
           <p className="section-note">
             完整备份包含项目、任务、文档、设置和本地附件。恢复前会再次备份当前工作区；恢复与撤销会检查并发变化。
           </p>
