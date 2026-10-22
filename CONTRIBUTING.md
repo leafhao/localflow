@@ -59,3 +59,8 @@ LOCALFLOW_APP_EXECUTABLE="$PWD/release/mac-arm64/LocalFlow.app/Contents/MacOS/Lo
 `npm run package` 保留目录版，`npm run package:dmg` 生成 Apple Silicon DMG。随后运行 `npm run verify:dmg`，会校验磁盘映像、只读挂载、验证其中 App 签名、复制到临时安装目录、卸载安装盘，再对副本执行已有 15 项记忆界面流程。验证只向临时工作区写入数据，生成 `docs/verification/dmg-report.json` 和 DMG 旁的 `.sha256` 文件。桌面测试仍需顺序运行。
 
 `.dmg` 与构建目录均不提交到源码 Git；需要通过 GitHub Releases 分发时，另行明确上传产物。当前签名和公证边界见 [DMG 交付说明](docs/14-dmg-distribution.md)。
+
+
+## 品牌资产
+
+选定母版、生成提示词及设计说明位于 [assets/brand](assets/brand/README.md)。`npm run icons` 使用系统 sips 采样出 16–1024px，再通过 iconutil 生成 ICNS；两种打包命令均自动重建图标。App 内图标由 Vite 引用同一派生 PNG，不依赖外部图片请求。视觉修改需检查小尺寸与明暗背景、窄窗口品牌区，并重建/验证最终 DMG。

@@ -1,5 +1,11 @@
 import { _electron as electron } from "playwright";
-import { mkdtempSync, rmSync, mkdirSync, writeFileSync } from "node:fs";
+import {
+  mkdtempSync,
+  rmSync,
+  mkdirSync,
+  writeFileSync,
+  readFileSync,
+} from "node:fs";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { execFileSync } from "node:child_process";
@@ -65,7 +71,10 @@ async function open() {
 try {
   await open();
   const version = await app.evaluate(({ app }) => app.getVersion());
-  assert.equal(version, "0.5.0");
+  assert.equal(
+    version,
+    JSON.parse(readFileSync(join(root, "package.json"), "utf8")).version,
+  );
   await page.getByRole("button", { name: "新增节点记忆", exact: true }).click();
   await page.getByLabel("记忆标题", { exact: true }).fill("项目输入规范");
   await page.getByLabel("记忆正文", { exact: true }).fill("原始草稿");

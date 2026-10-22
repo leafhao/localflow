@@ -441,21 +441,19 @@ p {
 .brand {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   padding: 0 6px 35px;
 }
 .brand-icon {
-  display: grid;
-  place-items: center;
-  width: 33px;
-  height: 35px;
-  background: linear-gradient(140deg, var(--c-a99aff), var(--c-6f65dc));
-  border-radius: 9px;
-  font-size: 23px;
-  font-weight: 800;
-  color: white;
+  display: block;
+  width: 44px;
+  height: 44px;
+  object-fit: contain;
+  flex-shrink: 0;
+  user-select: none;
 }
 .brand strong {
+  white-space: nowrap;
   font-size: 17px;
   letter-spacing: -0.4px;
 }
@@ -466,6 +464,8 @@ p {
   margin-top: 5px;
 }
 .brand small {
+  white-space: nowrap;
+  flex-shrink: 0;
   border: 1px solid var(--c-393645);
   border-radius: 4px;
   color: var(--c-a59acb);

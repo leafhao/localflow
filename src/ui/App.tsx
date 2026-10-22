@@ -1,3 +1,4 @@
+import brandIcon from "../../assets/LocalFlow.iconset/icon_128x128@2x.png";
 import { appVersion } from "../core/version";
 import { AgentMemory } from "./AgentMemory";
 import { WorkContext } from "./WorkContext";
@@ -503,7 +504,13 @@ export function App() {
   if (!state)
     return (
       <main className="loading">
-        <div className="brand-icon">L</div>
+        <img
+          className="brand-icon"
+          src={brandIcon}
+          alt=""
+          aria-hidden="true"
+          draggable={false}
+        />
         <h2>LocalFlow</h2>
         <p>正在打开本地工作区…</p>
         {error && <p className="error">{error}</p>}
@@ -513,7 +520,13 @@ export function App() {
     <div className="app-shell">
       <aside className="sidebar">
         <div className="brand">
-          <div className="brand-icon">L</div>
+          <img
+            className="brand-icon"
+            src={brandIcon}
+            alt=""
+            aria-hidden="true"
+            draggable={false}
+          />
           <div>
             <strong>LocalFlow</strong>
             <span>个人项目工作区</span>

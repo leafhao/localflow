@@ -2,6 +2,12 @@
 
 日期按 Asia/Shanghai。详细实施、证据与限制见 [进度记录](docs/04-progress.md)。功能完成不等同于用户业务验收。
 
+## 0.5.1 · 2026-10-22
+
+- 使用“三节点递进”图案替换字母 L，统一 macOS Dock、App 内侧栏/加载画面和 DMG 图标。
+- 纳入图标母版、设计提示词和 16–1024px / ICNS 重建流程；新增 `npm run icons`。
+- 重新签名和打包 DMG；界面验证改为从 package.json 读取当前版本。
+
 ## 0.5.0 · 2026-10-22
 
 - 增加标准 Apple Silicon DMG 安装盘、Applications 拖放入口、完整性校验与隔离安装副本验证；保留目录版打包。

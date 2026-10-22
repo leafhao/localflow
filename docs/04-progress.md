@@ -1,6 +1,6 @@
 # 当前进度与验证记录
 
-日期：2026-10-22，Asia/Shanghai。当前版本 **0.5.0**，本轮 Agent 记忆框架与工作流已经实施；用户试用验收待进行。代码与文档位于 ~/workspace/localflow，继续使用 Linear 的决定不变，本次未修改 Linear。
+日期：2026-10-22，Asia/Shanghai。当前版本 **0.5.1**，Agent 记忆框架、图标与 DMG 交付已经实施；用户试用验收待进行。代码与文档位于 ~/workspace/localflow，继续使用 Linear 的决定不变，本次未修改 Linear。
 
 ## 已实现
 
@@ -121,3 +121,12 @@ agent 新增 query_contexts、get_context、get_work_context 三个统一 Store 
 生产构建和完整签名打包通过；磁盘映像校验、bundle ID/版本/arm64、只读挂载、复制前后 deep/strict 签名校验均通过。卸载磁盘映像后，隔离安装副本通过既有 15 项记忆/持久化界面流程，未观察到 renderer 异常或页面级外部 HTTP 请求，所有业务写入临时数据目录。报告 `verification/dmg-report.json`，安装包旁生成 SHA-256 校验文件。本轮未改业务逻辑，没有重复全部核心回归；原有通知签名修复保留，未重跑系统通知横幅专项。
 
 安装到 Applications 后继续使用原应用数据目录；安装盘不包含个人数据库、附件和真实迁移快照，不自动安装 Agent 的 Node/Skill/MCP 配置。仍为完整本地 ad-hoc 签名，未公证，也未验证互联网下载到其他 Mac 后的首次放行体验。本机独立安装副本运行通过与跨机器分发/用户验收分别记录。
+
+
+## 0.5.1 图标设计与统一｜2026-10-22
+
+使用内置图像生成工具设计“三节点递进”标识：紫蓝圆角底、象牙白连续路径、薄荷绿活跃末端，表达项目阶段、节点连接和记忆接续。选定母版与完整提示词已保存在 [assets/brand](../assets/brand/README.md)。通过系统 sips 采样为 10 种 16–1024px PNG，再由 iconutil 生成 ICNS；两种打包命令自动重建图标。App 侧栏与加载画面引用同一派生 PNG，不再显示字母 L；窄侧栏品牌区的本地标记保持单行。
+
+生产构建、完整签名与 0.5.1 DMG 生成通过；DMG 校验和隔离安装副本的 15 项记忆/持久化流程通过，未观察到 renderer 异常或页面级外部 HTTP 请求。10 种图标尺寸与透明通道已检查，打包 App 内 ICNS 与源码资产哈希一致，并查看小尺寸图标与最终最小窗口截图。证据 `verification/icon-report.json`、`verification/dmg-report.json`。未改数据库和业务规则，本轮未重复全部核心回归，也未重跑系统通知横幅专项。真实项目不用于测试。
+
+安装包 `release/LocalFlow-0.5.1-arm64.dmg`，约 126 MB；替换旧 App 后重新启动可使用新标识。仍为本地 ad-hoc 签名、未公证；App 数据目录不变。设计与打包资产随源码提交 GitHub，DMG 仍在本地 release。图标与界面体验待用户试用。

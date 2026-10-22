@@ -1,0 +1,83 @@
+{
+  "version": "0.5.1",
+  "verified_at": "2026-10-22T02:44:48.592273+00:00",
+  "master": "assets/brand/localflow-icon.png",
+  "generation": "built-in image_gen, selected original master; resizing with sips and ICNS with iconutil",
+  "representations": [
+    {
+      "file": "assets/LocalFlow.iconset/icon_16x16.png",
+      "dimensions": [
+        16,
+        16
+      ]
+    },
+    {
+      "file": "assets/LocalFlow.iconset/icon_16x16@2x.png",
+      "dimensions": [
+        32,
+        32
+      ]
+    },
+    {
+      "file": "assets/LocalFlow.iconset/icon_32x32.png",
+      "dimensions": [
+        32,
+        32
+      ]
+    },
+    {
+      "file": "assets/LocalFlow.iconset/icon_32x32@2x.png",
+      "dimensions": [
+        64,
+        64
+      ]
+    },
+    {
+      "file": "assets/LocalFlow.iconset/icon_128x128.png",
+      "dimensions": [
+        128,
+        128
+      ]
+    },
+    {
+      "file": "assets/LocalFlow.iconset/icon_128x128@2x.png",
+      "dimensions": [
+        256,
+        256
+      ]
+    },
+    {
+      "file": "assets/LocalFlow.iconset/icon_256x256.png",
+      "dimensions": [
+        256,
+        256
+      ]
+    },
+    {
+      "file": "assets/LocalFlow.iconset/icon_256x256@2x.png",
+      "dimensions": [
+        512,
+        512
+      ]
+    },
+    {
+      "file": "assets/LocalFlow.iconset/icon_512x512.png",
+      "dimensions": [
+        512,
+        512
+      ]
+    },
+    {
+      "file": "assets/LocalFlow.iconset/icon_512x512@2x.png",
+      "dimensions": [
+        1024,
+        1024
+      ]
+    }
+  ],
+  "icns_sha256": "b4b7b9f3676d9808ab509ab709fa2bbda1dc6a329f548b2b475f221f7855ef70",
+  "packaged_icon_matches_source": true,
+  "ui_review": "Small icon preview and final minimum-window screenshot reviewed; local badge stays on one line",
+  "dmg_report": "dmg-report.json",
+  "business_data": "all automated writes use isolated temporary workspaces"
+}
