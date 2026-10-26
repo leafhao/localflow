@@ -1,3 +1,4 @@
+import { ModalBoundary } from "./ModalBoundary";
 import { RemoteBackupSettings } from "./RemoteBackupSettings";
 import { appVersion } from "../core/version";
 import { useEffect, useState } from "react";
@@ -761,7 +762,7 @@ export function Advanced({
         </>
       )}
       {editing && (
-        <div className="modal-shade">
+        <ModalBoundary busy={busy}>
           <form
             className="modal small entity-modal"
             role="dialog"
@@ -1036,10 +1037,10 @@ export function Advanced({
               保存记录
             </button>
           </form>
-        </div>
+        </ModalBoundary>
       )}
       {settings && (
-        <div className="modal-shade">
+        <ModalBoundary busy={busy}>
           <section
             className="modal small entity-modal"
             role="dialog"
@@ -1143,10 +1144,10 @@ export function Advanced({
               保存工作流
             </button>
           </section>
-        </div>
+        </ModalBoundary>
       )}
       {confirm && (
-        <div className="modal-shade">
+        <ModalBoundary busy={busy}>
           <section className="modal small">
             <h2>确认删除这条记录？</h2>
             <p className="section-note">
@@ -1168,7 +1169,7 @@ export function Advanced({
               </button>
             </div>
           </section>
-        </div>
+        </ModalBoundary>
       )}
     </section>
   );

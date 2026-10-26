@@ -1,4 +1,4 @@
-# WebDAV / S3 兼容存储备份（0.6.1）
+# WebDAV / S3 兼容存储备份（0.6.2）
 
 ## 范围
 
@@ -52,3 +52,13 @@
 - [S3 URL风格及v3配置](https://github.com/aws/aws-sdk-js-v3/blob/main/UPGRADING.md)
 - [Electron safeStorage](https://www.electronjs.org/docs/latest/api/safe-storage)：钥匙串与签名限制。当前App为本地ad-hoc签名，后续更新可能要求重新授权，不能解密时重填凭据。
 - [WebDAV RFC4918](https://www.rfc-editor.org/rfc/rfc4918.html)
+
+## 数据胶囊401与客户端应用（0.6.2）
+
+数据胶囊的部分AccessKey与创建时选择的客户端应用绑定。SDK默认User-Agent可能被拒绝为401；这与HTTP网络连接失败不同。S3设置新增“创建密钥时选择的客户端”：标准S3、Rclone、S3Drive、Zotero或自定义User-Agent；必须按该Key的控制台绑定选择，不自动遍历尝试。仅改变HTTP客户端标识，认证仍使用原Key及SigV4，不降低密钥校验。
+
+兼容中间件在SDK默认User-Agent之后覆盖最终HTTP头，覆盖PUT/GET/DELETE，保持原密钥、地址、Region和Bucket不变。现有配置升级默认标准S3，不擅自改动用户的客户端选择或凭据。CSTCloud的401现在直接提示核对绑定应用，匹配后仍失败再检查Key和Bucket。
+
+参考：[ShrimpSend自身的CSTCloud适配说明](https://xiachuan.net/zh/docs/s3/data-capsule)、[OpenList的401故障及修复记录](https://github.com/OpenListTeam/OpenList/issues/2381)。这提供兼容线索，具体用户Key的绑定仍需控制台或用户确认；匿名端点请求不足以验证Key是否有效。
+
+2026-10-22实测：用户确认绑定Rclone，在0.6.2正式App中保存客户端选择后，真实CSTCloud账户临时小文件PUT/GET/哈希/DELETE成功，未改变原密钥、未上传正式归档。见verification/s3-client-compatibility.json。此前“真实账户尚未验收”对应0.6.1历史基线，本次仅更新临时读写能力结论，不宣称完整归档已远端验收。

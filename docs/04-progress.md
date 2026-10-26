@@ -173,3 +173,60 @@ agent 新增 query_contexts、get_context、get_work_context 三个统一 Store 
 全量57/57；S3签名/协议/恢复等4项另在实际Electron Node运行时通过；源码及打包版表单各6项通过，DMG校验、签名与隔离安装15项记忆流程通过。S3模拟协议服务独立重算SigV4，覆盖中文前缀、Bucket、读写删除、403/重定向/损坏/超时、双密钥保留/清除和迁移；完整包可恢复附件。本机Applications更新0.6.1，旧0.6.0安装副本保留，正式业务内容不变且未配置远端。
 
 产物release/LocalFlow-0.6.1-arm64.dmg；证据verification/s3-backup-protocol.json、remote-backup-source.json、remote-backup-packaged.json、remote-backup-installed.json、dmg-report.json。尚未验证真实CSTCloud账户和系统钥匙串授权，也未进行真实供应商端到端验收；功能等待用户填写配置试用。未增加同步/多人协作。
+
+
+## 0.6.2 数据胶囊401修复｜2026-10-22
+
+用户配置CSTCloud后PUT返回401。检查真实配置确认Endpoint/Region/Path-Style已设置且密钥已加密保存，未输出密钥。参考客户端适配的一手文档，定位部分Key绑定创建时选择的应用且校验User-Agent；用户确认创建Key选Rclone。新增标准/Rclone/S3Drive/Zotero/自定义客户端选择，在SDK默认User-Agent后覆盖最终头，保留SigV4、现有密钥和目标。CSTCloud的401增加明确绑定应用提示。未默认猜测用户Key绑定，也未遍历尝试真实账户身份。
+
+58项全量测试通过，实际Electron Node运行时5项S3测试通过；源码和打包表单6项通过，DMG校验和deep/strict签名通过。安装0.6.2前核对正式业务内容及远程配置/加密凭据均未变化；用户确认后通过正式App仅将客户端改为Rclone，保持原Key/定时设置。真实账户临时探针PUT、GET/哈希校验、DELETE全部成功，测试文件已清理，确认本次401根因为客户端标识不匹配；未上传正式工作区归档，不把连接测试等同完整备份已完成。证据verification/s3-client-compatibility.json，未记录桶名或密钥。旧失败备份记录保留为历史，定时功能沿用用户原配置。
+
+## 0.6.3 资料入口与下拉菜单｜2026-10-23
+
+已实现：公共资料标题使用原生按钮，将可点击范围延伸到整张卡片，摘要和空白区域均可打开详情；编辑、删除、项目引用为独立命中区域。移除重复的“查看与版本”按钮，版本切换仍位于资料详情。所有单选下拉控件采用同一套按钮、浮层、选项高亮/勾选、滚动和明暗主题样式；保留原生语义、表单回调、键盘和顶层浮层定位，无新依赖。当前 Electron 45 / Chromium 156 实测支持 `base-select` 与 `::picker(select)`；样式使用 feature query，为旧浏览器保留基础样式。方案参考 [Chrome 官方可定制选择框说明](https://developer.chrome.com/blog/a-customizable-select)。
+
+已验证：构建和核心/真实 MCP/备份 58 项通过；隔离数据下原有公共上下文 11 项、便捷操作/主题 9 项回归通过；新增整卡鼠标与键盘打开、编辑/删除独立、明暗菜单鼠标与键盘筛选、36 项长菜单滚动、模态内历史选择、取消不改版本等 9 项通过，renderer 错误和网络请求均为 0。证据为 `verification/ui-polish-source.json`、`scripts/ui-polish-smoke.mjs` 和 `output/playwright/polish-*.png`。打包、安装验证结果待下方补充；用户实际试用尚待验收。
+
+打包与安装补充：0.6.3 的 DMG 校验、Applications 拖放入口、版本/arm64/完整 ad-hoc 签名、隔离安装副本及 15 项记忆回归通过；同一打包 App 的新增 9 项交互检查通过，见 `verification/ui-polish-packaged.json` 与 `verification/dmg-report.json`。已替换并重新打开 `/Applications/LocalFlow.app`，保留旧 App 到 release 供恢复；安装前后正式工作区 projects/issues/milestones/entities 的规范化内容哈希一致。未读出或回显资料中的凭据，测试没有写入正式工作区。尚未由用户验收新视觉样式。
+
+## 任务描述默认预览｜2026-10-23
+
+按用户要求，“描述与成果位置”打开时直接渲染 Markdown，点击“编辑”进入原始 Markdown 文本，点击“预览”保留草稿；仍通过“保存任务”持久化，“放弃并关闭”不保存。重新打开或切换任务默认预览。使用既有 Markdown 渲染器与 Store，无数据结构变更。
+
+验证：build 通过、58/58 核心测试通过；新增隔离 Electron 源码和打包版各5项检查通过（长文/表格/代码块、原文编辑、草稿预览、保存重开、放弃修改），renderer 错误为0，见 verification/description-preview-source.json、description-preview-packaged.json。完整 desktop smoke 通过；其旧里程碑 heading 定位与当前卡片可访问名称不一致，更新为“查看里程碑”按钮定位后通过。已替换并正常重新打开 /Applications/LocalFlow.app，旧包保留 release/LocalFlow-before-description-20261023-114142.app；未修改正式业务数据库结构。现有0.6.3版本号保持不变，本轮未重新生成DMG。用户实际体验待验收。
+
+## Esc 关闭任务详情｜2026-10-23
+
+已实现：任务打开时按 Esc 关闭；有未保存字段或标签修改时先保存本地草稿，再关闭并提供恢复草稿入口，保存失败则保留面板。无修改直接关闭。保存处理中、输入法组合输入、嵌套弹层或原生选择菜单打开时不抢占 Esc。
+
+已验证：构建和58项核心测试通过；隔离源码与打包版任务描述回归7项通过，包含Esc关闭未修改任务及草稿恢复。打包版首次在既有保存后重新打开步骤遇到定位超时，复跑完整流程通过；未认定该偶发超时根因。已安装并重新打开Applications的App，保留旧包；未重建DMG，用户体验待验收。
+
+## 操作体验排查｜2026-10-23
+
+本轮仅排查，未改产品逻辑。用安装版App和隔离工作区复现：任务甲草稿被随后打开的乙覆盖且关闭乙后清除、Tab离开任务模态、里程碑Esc无效且关闭丢输入；源码进一步确认评论未纳入Esc草稿及各窗口关闭/预览行为不统一。报告 docs/17-ux-audit-20261023.md；复现与结果 output/ux-audit/。修复尚未实施，不能将此前单任务Esc验证视为跨任务草稿保护已完善。
+
+## 统一弹窗与草稿修复｜2026-10-23
+
+已实现：ModalBoundary接入任务、项目、里程碑、记录、公共资料、记忆、项目引用、对话绑定、保存视图、确认、命令面板及附件图片预览。统一顶层Esc、Tab循环、背景inert和关闭后焦点返回；输入法/原生下拉优先，处理期间关闭按钮禁用。只读详情关闭不确认；编辑表单有输入修改时，关闭或取消会询问是否放弃，取消确认继续编辑。任务普通关闭保留草稿，显式放弃为单独按钮。
+
+任务草稿由单槽迁移为按任务ID隔离，清除只影响当前任务；已有新任务草稿再次新建时恢复。评论按任务单独保存，不自动提交。撤回全部修改清理过时草稿，明确“放弃编辑并加载新版本”及保存后打开使用最新数据而非旧草稿。通用Markdown非空内容默认预览。保留原有版本/Store校验，未改数据库结构或云端流程。
+
+已验证：构建、59项测试（含旧草稿迁移与隔离）通过；新增交互验证覆盖跨任务、评论重载、顶层Esc、Tab限制、焦点返回及里程碑取消/确认关闭；原desktop、context及offline流程通过，错误/外网请求为0的报告见各脚本输出。回归中发现并修复嵌套Esc重复消费、并发冲突恢复旧草稿、多个窗口同时移除时背景inert残留。旧用例更新为明确确认放弃、非空正文默认预览、关闭图片预览后导航，未绕过实际交互检查。
+
+安装包验证与安装结果在最终交付时补充。仍不承诺所有表单都有持久化草稿：项目、里程碑等使用放弃确认保护；任务、评论持久化。未新增长Prompt目录/折叠/单段复制，这些是排查报告中的后续增强建议。
+
+打包与安装补充：最终打包版统一弹窗回归与完整offline流程通过，rendererErrors/externalRequests均为空。已验证签名、替换并重新打开/Applications/LocalFlow.app；旧包保留 /Users/longfeihao/workspace/localflow/release/LocalFlow-before-unified-dialog-20261023-163011.app。版本号仍为0.6.3，本轮未重建DMG。用户实际使用待验收。
+
+## 任务详情底部遮挡修复｜2026-10-26
+
+已复现：在安装版和隔离工作区，1000×700 窗口打开长任务时，底部操作条因默认 flex-shrink 从应有的 57px 压到约 26px，而子按钮仍为 32px，导致按钮下半部被相邻保存区裁切并出现第二根滚动条。不是任务数据问题。
+
+已实现：仅限定 task-modal，标题、页签、任务操作条和保存区不压缩，正文区 flex 占剩余高度且 min-height 为 0，由正文区独立滚动。没有改动 Store、任务保存、草稿或其他弹窗规则。
+
+已验证：构建和59项核心测试通过；长描述/预览/编辑/保存/放弃/Esc草稿7项回归通过。新增隔离源码与打包版各19项检查覆盖1200×850、1000×700、125%缩放、明暗主题、三个任务页签、按钮上下边缘命中、复制任务链接与保存持久化；无renderer错误。源码与打包报告见 verification/task-layout-source.json、task-layout-packaged.json，复现脚本 scripts/task-layout-smoke.mjs；前后截图 output/playwright/task-layout-*.png。缩放截图使用 Electron 原生 capturePage，避免 Playwright 截图坐标在 Electron 页面缩放后裁切。
+
+安装补充：已验证最终 App 完整签名，替换并重新打开 `/Applications/LocalFlow.app`；旧包保留在 release/LocalFlow-before-task-layout-20261026-*.app。安装前后正式工作区 projects/issues/milestones/entities 的规范化内容哈希一致。沿用0.6.3版本号，本轮未重建DMG；实际视觉效果待用户验收。
+
+## GitHub 进度归档｜2026-10-26
+
+本次整理包含此前尚未提交的 S3 客户端兼容修复、公共资料与选择菜单、任务描述预览、统一弹窗/草稿保护和任务底部布局修复，以及源码/打包验证报告。README、文档索引、版本记录和开发验证入口同步更新；实际核心测试59项通过。源码版本维持0.6.3，最新安装App与旧DMG快照区别已明确说明；不将正式工作区、备份归档或本机凭据加入仓库。

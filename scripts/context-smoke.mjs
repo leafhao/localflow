@@ -53,6 +53,7 @@ let app;
 try {
   app = await launch();
   let page = await app.firstWindow();
+  page.on("dialog", (dialog) => dialog.accept());
   await page.context().setOffline(true);
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("request", (r) => {
@@ -91,6 +92,7 @@ try {
   await page
     .getByLabel("资料确认状态", { exact: true })
     .selectOption("confirmed");
+  await page.getByRole("button", { name: "继续编辑", exact: true }).click();
   await page
     .getByLabel("公共资料正文", { exact: true })
     .fill("只使用题干图片，标准答案使用文本与 LaTeX。");

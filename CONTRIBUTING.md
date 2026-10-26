@@ -29,6 +29,10 @@ Node >=22.16。`build` 先做 TypeScript 检查，再构建桌面入口与 rende
 | 主题与操作便捷性 | `node scripts/usability-smoke.mjs` |
 | 里程碑导航 | `node scripts/milestone-navigation-smoke.mjs` |
 | 项目删除 | `node scripts/project-delete-smoke.mjs` |
+| 资料卡片与选择菜单 | `node scripts/ui-polish-smoke.mjs` |
+| 任务描述与 Esc 草稿 | `node scripts/description-preview-smoke.mjs` |
+| 弹窗、焦点与跨任务草稿 | `node scripts/unified-dialog-smoke.mjs` |
+| 任务底部布局、缩放与保存 | `node scripts/task-layout-smoke.mjs` |
 | 已安装 Skill CLI | `python3 scripts/skill-smoke.py` |
 
 Skill 验证需要先按 [快速使用](docs/00-quick-start.md) 安装仓库自带 Skill。桌面流程会操作真实 Electron 窗口，需可用 macOS 桌面会话，按顺序执行，避免焦点/剪贴板相互干扰。

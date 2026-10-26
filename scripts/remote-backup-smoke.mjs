@@ -110,6 +110,9 @@ try {
   await page.getByRole("alert").filter({ hasText: "同时填写" }).waitFor();
   checks.push("密钥默认遮罩可切换显示，缺少另一项不能保存");
   await page.getByLabel("S3 Access Key ID", { exact: true }).fill("");
+  await page
+    .getByLabel("S3 客户端应用", { exact: true })
+    .selectOption("rclone");
   await page.getByLabel("S3 URL 风格", { exact: true }).selectOption("virtual");
   await page.getByRole("button", { name: "保存备份配置", exact: true }).click();
   await page.getByRole("status").filter({ hasText: "配置已保存" }).waitFor();
@@ -151,8 +154,9 @@ try {
     window.localflow.call("remote_backup_state"),
   );
   assert.equal(remoteState.hasS3Credentials, false);
+  assert.equal(remoteState.config.s3ClientApplication, "rclone");
   assert.equal(remoteState.config.provider, "s3");
-  checks.push("重启后非敏感配置保留，状态不返回密钥");
+  checks.push("重启后非敏感配置及客户端应用保留，状态不返回密钥");
   const state = cli("state");
   assert.equal(state.projects.length, 1);
   assert.equal(state.issues.length, 1);

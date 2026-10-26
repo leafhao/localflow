@@ -32,8 +32,12 @@ async function fixture() {
   const dir = mkdtempSync(join(tmpdir(), "lf-s3-")),
     store = new Store(join(dir, "workspace"));
   const objects = new Map<string, Buffer>();
-  const requests: { method: string; path: string; validSignature: boolean }[] =
-    [];
+  const requests: {
+    method: string;
+    path: string;
+    validSignature: boolean;
+    userAgent: string;
+  }[] = [];
   let mode = "ok",
     release: (() => void) | undefined;
   const server = createServer(async (req, res) => {
@@ -89,7 +93,19 @@ async function fixture() {
         expected === signature &&
         hash(bytes) === req.headers["x-amz-content-sha256"];
     }
-    requests.push({ method: req.method!, path: url.pathname, validSignature });
+    requests.push({
+      method: req.method!,
+      path: url.pathname,
+      validSignature,
+      userAgent: String(req.headers["user-agent"]),
+    });
+    if (
+      mode === "client-bound" &&
+      req.headers["user-agent"] !== "rclone/v1.74.0"
+    ) {
+      res.writeHead(401).end();
+      return;
+    }
     if (!validSignature || mode === "forbidden") {
       res
         .writeHead(403, { "content-type": "application/xml" })
@@ -339,6 +355,64 @@ test("旧版rclone配置迁移为停用S3，保留WebDAV密码与历史，不运
     assert.equal(migrated.state().hasPassword, true);
     assert.equal(await migrated.tick(), null);
     assert.ok(!JSON.stringify(migrated.state()).includes("/bin/sh"));
+  } finally {
+    await f.close();
+  }
+});
+
+test("按密钥绑定客户端覆盖最终User-Agent，默认401改为Rclone后读写成功且不改变签名或密钥", async () => {
+  const f = await fixture();
+  try {
+    await f.backup.save({ config: f.config, accessKeyId, secretAccessKey });
+    f.setMode("client-bound");
+    assert.equal((await f.backup.run("test")).ok, false);
+    await f.backup.save({
+      config: { ...f.config, s3ClientApplication: "rclone" },
+    });
+    assert.equal(f.backup.state().hasS3Credentials, true);
+    const r = await f.backup.run("test");
+    assert.equal(r.ok, true, r.message);
+    assert.equal(f.objects.size, 0);
+    assert.ok(
+      f.requests
+        .slice(-3)
+        .every((r) => r.userAgent === "rclone/v1.74.0" && r.validSignature),
+    );
+    f.setMode("ok");
+    for (const [app, ua] of [
+      ["s3drive", "S3Drive"],
+      ["zotero", "Zotero/8.0"],
+      ["custom", "TestClient/1.0"],
+    ] as const) {
+      await f.backup.save({
+        config: {
+          ...f.config,
+          s3ClientApplication: app,
+          s3UserAgent: app === "custom" ? ua : "",
+        },
+      });
+      assert.equal((await f.backup.run("test")).ok, true);
+      assert.ok(
+        f.requests
+          .slice(-3)
+          .every((r) => r.userAgent === ua && r.validSignature),
+      );
+    }
+    await assert.rejects(
+      f.backup.save({
+        config: {
+          ...f.config,
+          s3ClientApplication: "custom",
+          s3UserAgent: "a\r\nAuthorization: b",
+        },
+      }),
+    );
+    await assert.rejects(
+      f.backup.save({
+        config: { ...f.config, s3ClientApplication: "custom", s3UserAgent: "" },
+      }),
+      /请填写/,
+    );
   } finally {
     await f.close();
   }

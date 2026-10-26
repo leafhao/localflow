@@ -1,3 +1,4 @@
+import { ModalBoundary } from "./ModalBoundary";
 import { useEffect, useState } from "react";
 import type { State, Entity } from "../core/model";
 import { Markdown } from "./RichContent";
@@ -558,7 +559,7 @@ export function AgentMemory({
           </button>
         )}
       {editor && (
-        <div className="modal-shade">
+        <ModalBoundary busy={busy}>
           <form
             className="modal context-editor"
             role="dialog"
@@ -727,10 +728,10 @@ export function AgentMemory({
               </button>
             </div>
           </form>
-        </div>
+        </ModalBoundary>
       )}
       {history && (
-        <div className="modal-shade">
+        <ModalBoundary busy={busy}>
           <section
             className="modal context-editor"
             role="dialog"
@@ -774,7 +775,7 @@ export function AgentMemory({
               <p>来源：{history.data.sources.join("；") || "未记录"}</p>
             </div>
           </section>
-        </div>
+        </ModalBoundary>
       )}
     </div>
   );

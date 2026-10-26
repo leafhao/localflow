@@ -1,3 +1,5 @@
+import { taskDrafts, putTaskDraft, removeTaskDraft } from "./taskDrafts";
+import { ModalBoundary } from "./ModalBoundary";
 import { RemoteBackupWarning } from "./RemoteBackupSettings";
 import brandIcon from "../../assets/LocalFlow.iconset/icon_128x128@2x.png";
 import { appVersion } from "../core/version";
@@ -170,7 +172,7 @@ export function App() {
     } | null>(null);
   const [recoverDraft, setRecoverDraft] = useState<any>(() => {
     try {
-      return JSON.parse(localStorage.getItem("localflow-draft") || "null");
+      return Object.values(taskDrafts())[0] || null;
     } catch {
       return null;
     }
@@ -178,10 +180,11 @@ export function App() {
   useEffect(() => {
     if (editor) {
       try {
-        localStorage.setItem(
-          "localflow-draft",
-          JSON.stringify({ ...editor, labelText }),
-        );
+        const changed = !editor.task || Object.entries(editor.draft).some(
+          ([key, value]) => JSON.stringify(value) !== JSON.stringify(editor.task?.[key as keyof Issue]),
+        ) || labelText !== editor.task.labels.join(", ");
+        if (changed) putTaskDraft({ ...editor, labelText });
+        else removeTaskDraft(editor.task?.id || "new");
       } catch {
         setError("草稿保存失败，请尽快保存任务");
       }
@@ -189,9 +192,28 @@ export function App() {
   }, [editor, labelText]);
   const discardEditor = () => {
     setEditor(null);
-    localStorage.removeItem("localflow-draft");
-    setRecoverDraft(null);
+    setRecoverDraft(removeTaskDraft(editor?.task?.id || "new"));
   };
+  const closeTask = () => {
+    if (busy || !editor) return;
+    try {
+      const changed = !editor.task || Object.entries(editor.draft).some(
+        ([key, value]) => JSON.stringify(value) !== JSON.stringify(editor.task?.[key as keyof Issue]),
+      ) || labelText !== editor.task.labels.join(", ");
+      if (changed) putTaskDraft({ ...editor, labelText });
+        else removeTaskDraft(editor.task?.id || "new");
+      setRecoverDraft(Object.values(taskDrafts())[0] || null);
+      setEditor(null);
+    } catch { setError("草稿保存失败，请先保存任务再关闭"); }
+  };
+  useEffect(() => {
+    if (!editor?.task) return;
+    try {
+      const key = `localflow-comment-${editor.task.id}`;
+      if (comment) localStorage.setItem(key, comment);
+      else localStorage.removeItem(key);
+    } catch { setError("评论草稿保存失败，请先复制内容"); }
+  }, [comment, editor?.task?.id]);
   const statuses = state?.settings.workflow.map((w) => w.id) || [
       ...baseStatuses,
     ],
@@ -357,14 +379,16 @@ export function App() {
       setBusy(false);
     }
   };
-  const openTask = (task: Issue) => {
+  const openTask = (task: Issue, restoreDraft = true) => {
     const { id, key, revision, created_at, updated_at, ...draft } = task;
     setScreen("tasks");
     setProjectId(task.project_id);
-    setEditor({ task, draft: structuredClone(draft) });
+    if (!restoreDraft) removeTaskDraft(task.id);
+    const recovered = restoreDraft ? taskDrafts()[task.id] : null;
+    setEditor(recovered ? { task: recovered.task, draft: recovered.draft } : { task, draft: structuredClone(draft) });
     setTab("detail");
-    setComment("");
-    setLabelText(task.labels.join(", "));
+    setComment(localStorage.getItem(`localflow-comment-${task.id}`) || "");
+    setLabelText(recovered?.labelText ?? task.labels.join(", "));
     setError("");
   };
   const createTask = () => {
@@ -380,6 +404,8 @@ export function App() {
       });
       return;
     }
+    const pending = taskDrafts().new;
+    if (pending) { setEditor(pending); setLabelText(pending.labelText || ""); setTab("detail"); return; }
     setEditor({
       task: null,
       draft: { ...newIssue(id), milestone_id: activeMilestone?.id || null },
@@ -933,6 +959,7 @@ export function App() {
                       draft: recoverDraft.draft,
                     });
                     setLabelText(recoverDraft.labelText || "");
+                    setComment(recoverDraft.task ? localStorage.getItem(`localflow-comment-${recoverDraft.task.id}`) || "" : "");
                     setRecoverDraft(null);
                   }}
                 >
@@ -940,8 +967,7 @@ export function App() {
                 </button>
                 <button
                   onClick={() => {
-                    localStorage.removeItem("localflow-draft");
-                    setRecoverDraft(null);
+                    setRecoverDraft(removeTaskDraft(recoverDraft.task?.id || "new"));
                   }}
                 >
                   放弃草稿
@@ -1690,7 +1716,7 @@ export function App() {
         )}
       </main>
       {projectForm && (
-        <div className="modal-shade">
+        <ModalBoundary busy={busy}>
           <form
             className="modal small"
             onSubmit={(e) => {
@@ -1934,10 +1960,10 @@ export function App() {
               </div>
             )}
           </form>
-        </div>
+        </ModalBoundary>
       )}
       {deleting && (
-        <div className="modal-shade">
+        <ModalBoundary busy={busy}>
           <form
             className="modal small"
             role="dialog"
@@ -2008,10 +2034,10 @@ export function App() {
               {busy ? "正在删除…" : "永久删除项目"}
             </button>
           </form>
-        </div>
+        </ModalBoundary>
       )}
       {milestoneForm && (
-        <div className="modal-shade">
+        <ModalBoundary busy={busy}>
           <form
             className="modal small"
             onSubmit={(e) => {
@@ -2080,10 +2106,10 @@ export function App() {
               {milestoneForm.id ? "保存里程碑" : "创建里程碑"}
             </button>
           </form>
-        </div>
+        </ModalBoundary>
       )}
       {editor && (
-        <div className="modal-shade">
+        <ModalBoundary busy={busy} onClose={closeTask} preserveDraft>
           <section
             className="modal task-modal"
             role="dialog"
@@ -2096,7 +2122,7 @@ export function App() {
                 </span>
                 <h2>{editor.task ? "任务详情" : "新建任务"}</h2>
               </div>
-              <button onClick={discardEditor}>放弃并关闭</button>
+              <div><button onClick={closeTask} disabled={busy}>关闭</button><button onClick={discardEditor} disabled={busy}>放弃并关闭</button></div>
             </div>
             <div className="editor-tabs">
               {[
@@ -2124,7 +2150,7 @@ export function App() {
                         const current = state.issues.find(
                           (i) => i.id === editor.task!.id,
                         );
-                        if (current) openTask(current);
+                        if (current) openTask(current, false);
                       }}
                     >
                       放弃编辑并加载新版本
@@ -2317,20 +2343,11 @@ export function App() {
                       </select>
                     </label>
                   </div>
-                  <label>
-                    描述与成果位置
-                    <textarea
-                      aria-label="描述与成果位置"
-                      rows={5}
-                      value={editor.draft.description}
-                      onChange={(e) => patch({ description: e.target.value })}
-                      placeholder="背景、工作范围、成果路径或链接…"
-                    />
-                  </label>
-                  <details>
-                    <summary>预览描述排版</summary>
-                    <Markdown text={editor.draft.description} />
-                  </details>
+                  <DescriptionField
+                    key={editor.task?.id || "new"}
+                    value={editor.draft.description}
+                    onChange={(description) => patch({ description })}
+                  />
                   <div className="field-grid">
                     <label>
                       父任务
@@ -2669,6 +2686,7 @@ export function App() {
                     <>
                       <div className="comment-compose">
                         <textarea
+                          aria-label="评论草稿"
                           rows={3}
                           placeholder="补充执行记录、结论或验收证据…"
                           value={comment}
@@ -2688,6 +2706,7 @@ export function App() {
                         >
                           添加评论
                         </button>
+                        <small>评论草稿保存在本机；点击“添加评论”后才发布。</small>
                       </div>
                       {state.comments
                         .filter((c) => c.issue_id === editor.task?.id)
@@ -2770,7 +2789,7 @@ export function App() {
                       const result = await window.localflow.call("copy_issue", {
                         id: editor.task!.id,
                       });
-                      openTask(result);
+                      openTask(result, false);
                       setNotice("已从已保存版本复制任务");
                     })
                   }
@@ -2801,7 +2820,7 @@ export function App() {
                             project_id: destination,
                           },
                         );
-                        openTask(moved.find((i: Issue) => i.id === updated.id));
+                        openTask(moved.find((i: Issue) => i.id === updated.id), false);
                       });
                     }
                   }}
@@ -2901,10 +2920,10 @@ export function App() {
               </button>
             </div>
           </section>
-        </div>
+        </ModalBoundary>
       )}
       {palette && (
-        <div className="modal-shade">
+        <ModalBoundary busy={busy}>
           <section
             className="modal small command-palette"
             role="dialog"
@@ -2916,9 +2935,6 @@ export function App() {
               placeholder="搜索命令、项目、任务…"
               value={paletteQuery}
               onChange={(e) => setPaletteQuery(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Escape") setPalette(false);
-              }}
             />
             <button
               onClick={() => {
@@ -2977,10 +2993,10 @@ export function App() {
               ))}
             <button onClick={() => setPalette(false)}>关闭</button>
           </section>
-        </div>
+        </ModalBoundary>
       )}
       {savedViewName !== null && (
-        <div className="modal-shade">
+        <ModalBoundary busy={busy}>
           <form
             className="modal small"
             onSubmit={(e) => {
@@ -3025,10 +3041,10 @@ export function App() {
               取消
             </button>
           </form>
-        </div>
+        </ModalBoundary>
       )}
       {sessionForm && editor?.task && (
-        <div className="modal-shade">
+        <ModalBoundary busy={busy}>
           <form
             className="modal small"
             onSubmit={(e) => {
@@ -3073,10 +3089,10 @@ export function App() {
               取消
             </button>
           </form>
-        </div>
+        </ModalBoundary>
       )}
       {confirmAction && (
-        <div className="modal-shade">
+        <ModalBoundary busy={busy}>
           <section className="modal small" role="dialog" aria-label="操作确认">
             <h2>{confirmAction.title}</h2>
             <p>{confirmAction.body}</p>
@@ -3097,8 +3113,38 @@ export function App() {
             </div>
             {error && <p className="error">{error}</p>}
           </section>
-        </div>
+        </ModalBoundary>
       )}
     </div>
+  );
+}
+
+function DescriptionField({ value, onChange }: {
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  return (
+    <section aria-label="任务描述" className="description-field">
+      <div className="modal-heading">
+        <strong>描述与成果位置</strong>
+        <button type="button" onClick={() => setEditing(!editing)}>
+          {editing ? "预览" : "编辑"}
+        </button>
+      </div>
+      {editing ? (
+        <label>
+          Markdown 内容
+          <textarea
+            aria-label="描述与成果位置"
+            rows={14}
+            value={value}
+            onChange={(event) => onChange(event.target.value)}
+            placeholder="背景、工作范围、成果路径或链接…"
+          />
+          <small>切换预览保留草稿；点击“保存任务”后保存修改。</small>
+        </label>
+      ) : value.trim() ? <Markdown text={value} /> : <p>暂无描述，点击“编辑”添加 Markdown 内容。</p>}
+    </section>
   );
 }

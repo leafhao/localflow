@@ -1,3 +1,4 @@
+import { ModalBoundary } from "./ModalBoundary";
 import { useEffect, useState } from "react";
 import type { State, Entity } from "../core/model";
 import { Markdown, RichEditor } from "./RichContent";
@@ -304,7 +305,16 @@ export function WorkContext({
                     </span>
                   )}
                 </div>
-                <h3>{e.data.title}</h3>
+                <h3>
+                  <button
+                    className="context-card-open"
+                    aria-label={`查看 ${e.data.title}`}
+                    onClick={() => read(e.id)}
+                  >
+                    {e.data.title}
+                    <span aria-hidden="true">↗</span>
+                  </button>
+                </h3>
                 <p>{e.data.summary || "暂无摘要，打开查看正文。"}</p>
                 <small>
                   更新：{new Date(e.updated_at).toLocaleString("zh-CN")} · 来源{" "}
@@ -322,12 +332,6 @@ export function WorkContext({
                 </small>
               </div>
               <div className="row-actions">
-                <button
-                  aria-label={`查看 ${e.data.title}`}
-                  onClick={() => read(e.id)}
-                >
-                  查看与版本
-                </button>
                 <button
                   aria-label={`编辑 ${e.data.title}`}
                   onClick={() => edit(e)}
@@ -577,7 +581,7 @@ export function WorkContext({
         </>
       )}
       {editor && (
-        <div className="modal-shade">
+        <ModalBoundary busy={busy}>
           <form
             className="modal context-editor"
             role="dialog"
@@ -741,10 +745,10 @@ export function WorkContext({
               </button>
             </div>
           </form>
-        </div>
+        </ModalBoundary>
       )}
       {reading && (
-        <div className="modal-shade">
+        <ModalBoundary busy={busy}>
           <div className="modal" role="dialog" aria-label="公共资料详情">
             <div className="modal-heading">
               <h2>{reading.data.title}</h2>
@@ -819,10 +823,10 @@ export function WorkContext({
               </p>
             </div>
           </div>
-        </div>
+        </ModalBoundary>
       )}
       {deleting && (
-        <div className="modal-shade">
+        <ModalBoundary busy={busy}>
           <div className="modal small" role="dialog" aria-label="删除公共资料">
             <h2>删除公共资料</h2>
             <p>
@@ -854,10 +858,10 @@ export function WorkContext({
               </button>
             </div>
           </div>
-        </div>
+        </ModalBoundary>
       )}
       {reference && project && (
-        <div className="modal-shade">
+        <ModalBoundary busy={busy}>
           <form
             className="modal small"
             role="dialog"
@@ -963,7 +967,7 @@ export function WorkContext({
               </button>
             </div>
           </form>
-        </div>
+        </ModalBoundary>
       )}
     </div>
   );

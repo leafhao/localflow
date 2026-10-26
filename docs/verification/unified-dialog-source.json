@@ -1,0 +1,12 @@
+{
+  "taskAriaModal": "true",
+  "tabEscapesTask": false,
+  "draftBefore": "甲未保存修改",
+  "focusReturned": true,
+  "draftAfterClosingOther": "甲未保存修改",
+  "commentDraftRestored": true,
+  "escapeOnlyClosesTop": true,
+  "commentSurvivesReload": true,
+  "cancelDiscardKeepsMilestone": "未保存里程碑",
+  "escDiscardClosesMilestone": true
+}

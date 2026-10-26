@@ -1,4 +1,4 @@
-# 快速使用（0.6.1）
+# 快速使用（0.6.3）
 
 本文面向首次从仓库安装或换机器使用。旧版本实施过程与迁移记录统一从 [文档索引](README.md) 查阅。
 
@@ -11,7 +11,7 @@ npm ci
 npm run build
 npm test
 npm run package:dmg
-open release/LocalFlow-0.6.1-arm64.dmg
+open release/LocalFlow-0.6.3-arm64.dmg
 ```
 
 首次安装依赖需要联网；构建后的 App 本地运行不需要 Node 或服务器。Agent 的 CLI/MCP 接入仍需要本机 Node，Skill 备用入口另需 Python 3。应用包使用本地 ad-hoc 签名，未做 Apple 公证；本机可生成 DMG，仓库暂未提供 Release 下载或自动更新。退出旧 App 后打开 DMG，把 LocalFlow 拖入 Applications，再从应用程序目录启动并推出安装盘；数据目录保持独立。直接生成目录版仍可用 `npm run package`。详见 [DMG 交付说明](14-dmg-distribution.md)。
@@ -93,3 +93,5 @@ Skill 能约定何时保存，但无法强制所有客户端捕获聊天内容�
 打开“备份与恢复 → 远程备份”，选择WebDAV或S3兼容存储。S3可直接填写Endpoint、Region、两项访问密钥、Bucket、前缀与URL风格，无需安装命令行；WebDAV填写已有HTTPS目录、用户名和应用密码。先保存、测试读写，再立即备份，需要自动执行时启用每小时/每天备份。默认关闭，App完全退出后暂停。
 
 凭据通过系统加密保存在本机，不随工作区迁移。恢复先下载.localflow，再使用既有“从备份恢复…”入口。完整说明见[远程备份](16-remote-backup.md)。
+
+工作上下文里的公共资料可直接点击卡片标题、摘要或空白处打开；历史版本在资料详情中选择。编辑、删除仍为卡片右侧独立操作。所有选择菜单统一跟随明暗主题，支持方向键、Enter 和 Escape。

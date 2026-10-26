@@ -57,6 +57,7 @@ const launch = () =>
 try {
   app = await launch();
   let page = await app.firstWindow();
+  page.on("dialog", (dialog) => dialog.accept());
   await page.context().setOffline(true);
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("request", (r) => {
@@ -111,6 +112,7 @@ try {
   await page.getByLabel("状态", { exact: true }).selectOption(custom.id);
   await page.getByLabel("任务负责人").selectOption(member.id);
   await page.getByLabel("估算点数").fill("5");
+  await page.getByRole("region", { name: "任务描述", exact: true }).getByRole("button", { name: "编辑", exact: true }).click();
   await page
     .getByLabel("描述与成果位置")
     .fill("# 离线规格\n\n- 验证表单\n- 保留证据");
@@ -270,7 +272,7 @@ try {
     "离线说明",
   );
   checks.push("document draft recovery after reload");
-  await page.getByRole("button", { name: "预览排版", exact: true }).click();
+  // Recovered non-empty documents now open directly in preview.
   await page
     .getByRole("dialog", { name: "记录编辑" })
     .locator("table")
@@ -294,6 +296,8 @@ try {
   );
   await page.screenshot({ path: join(out, "v2-document.png") });
   checks.push("Markdown table safe rendering and local image attachment");
+  await page.keyboard.press("Escape");
+  await page.locator(".image-preview").waitFor({ state: "hidden" });
   await nav("项目组合");
   await page
     .getByRole("button", { name: "＋ 新建项目组合", exact: true })
@@ -462,6 +466,7 @@ try {
   if (app) {
     try {
       const page = await app.firstWindow();
+  page.on("dialog", (dialog) => dialog.accept());
       await page.screenshot({ path: join(out, "offline-failure.png") });
       console.error((await page.locator("body").innerText()).slice(-14000));
     } catch {}

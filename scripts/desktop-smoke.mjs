@@ -30,6 +30,7 @@ let app;
 try {
   app = await launch();
   let page = await app.firstWindow();
+  page.on("dialog", (dialog) => dialog.accept());
   await page.context().setOffline(true);
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("request", (r) => {
@@ -55,6 +56,7 @@ try {
   await page
     .getByLabel("任务标题", { exact: true })
     .fill("验证离线任务与验收流程");
+  await page.getByRole("region", { name: "任务描述", exact: true }).getByRole("button", { name: "编辑", exact: true }).click();
   await page
     .getByLabel("描述与成果位置", { exact: true })
     .fill("使用真实桌面 App 创建任务，并验证重启后仍可读取。");
@@ -192,6 +194,7 @@ try {
   await page
     .getByRole("button", { name: "放弃编辑并加载新版本", exact: true })
     .click();
+  await page.getByRole("region", { name: "任务描述", exact: true }).getByRole("button", { name: "编辑", exact: true }).click();
   assert.equal(
     await page.getByLabel("描述与成果位置", { exact: true }).inputValue(),
     "来自 CLI 的并发更新",
@@ -209,7 +212,7 @@ try {
   await page.getByLabel("目标日期", { exact: true }).fill("2026-10-28");
   await page.getByRole("button", { name: "创建里程碑", exact: true }).click();
   await page
-    .getByRole("heading", { name: "首版可用性验收", exact: true })
+    .getByRole("button", { name: "查看里程碑 首版可用性验收", exact: true })
     .waitFor();
   await page.screenshot({ path: join(output, "03-milestones.png") });
   await page.getByRole("button", { name: "▥ 看板", exact: true }).click();
@@ -285,6 +288,7 @@ try {
   if (app) {
     try {
       const page = await app.firstWindow();
+  page.on("dialog", (dialog) => dialog.accept());
       await page.screenshot({ path: join(output, "failure.png") });
       console.error((await page.locator("body").innerText()).slice(0, 12000));
     } catch {}

@@ -1,12 +1,12 @@
 # LocalFlow
 
-个人离线项目管理桌面应用，面向日常项目推进与 Agent 接续工作。当前版本 **0.6.1**，支持 macOS Apple Silicon。
+个人离线项目管理桌面应用，面向日常项目推进与 Agent 接续工作。当前版本 **0.6.3**，支持 macOS Apple Silicon。
 
 项目、任务、文档和记忆保存在本机。桌面界面、CLI 与 MCP 共用同一个业务核心，App 完全退出后 Agent 仍可读写进度。无需在线账户，不默认启用云端、遥测或联网更新；外部 AI 模型是否联网由客户端决定。
 
 ![记忆管理与继承预览](docs/images/v5-memory.png)
 
-0.6.1 增加可选 WebDAV / S3 兼容存储完整备份：手动或定时上传、下载内容校验、失败记录；默认关闭，配置后才联网。[使用和边界](docs/16-remote-backup.md)。
+当前提供可选 WebDAV / S3 兼容存储完整备份：手动或定时上传、下载内容校验、失败记录；默认关闭，配置后才联网。[使用和边界](docs/16-remote-backup.md)。
 
 ## 主要功能
 
@@ -21,7 +21,9 @@
 
 ## DMG 安装包
 
-本机打包产物为 `release/LocalFlow-0.6.1-arm64.dmg`：先退出旧 App，再双击 DMG，将 LocalFlow 拖到“Applications / 应用程序”，从应用程序目录启动，最后推出安装盘。已有数据仍保留在原应用数据目录；DMG 不包含个人数据库、附件或项目快照。
+本机打包产物为 `release/LocalFlow-0.6.3-arm64.dmg`：先退出旧 App，再双击 DMG，将 LocalFlow 拖到“Applications / 应用程序”，从应用程序目录启动，最后推出安装盘。已有数据仍保留在原应用数据目录；DMG 不包含个人数据库、附件或项目快照。
+
+源码与本机 App 已包含 2026-10-26 的底部遮挡修复；现有同版本 DMG 是此前的验证快照，分发最新改动前请运行 `npm run package:dmg` 重新构建。
 
 安装盘便于分发和安装。当前 App 仍使用本地 ad-hoc 签名，尚未经过 Apple 公证；从互联网下载到其他 Mac 的系统放行体验尚未验证。仓库暂未提供 GitHub Release 二进制下载。构建与验证方法见 [DMG 交付说明](docs/14-dmg-distribution.md)。
 
@@ -38,7 +40,7 @@ npm ci
 npm run build
 npm test
 npm run package:dmg
-open release/LocalFlow-0.6.1-arm64.dmg
+open release/LocalFlow-0.6.3-arm64.dmg
 ```
 
 私有仓库需要先配置 GitHub 访问权限。开发模式用 `npm start`。构建后的 `release/` 不纳入 Git；打包会完整执行本地 ad-hoc 签名校验，目前没有 Apple 公证。更换 App 前先退出旧进程，已有工作区数据仍保留在应用数据目录。
@@ -80,4 +82,4 @@ docs/            设计、使用、历史记录、截图和验证报告
 assets/          应用图标源文件
 ```
 
-验证基线：核心/真实 MCP/远程备份 **57 项**、已安装 Skill **9 项**、新增记忆界面 **15 项**通过；其他桌面回归与验证范围见文档。所有自动化测试使用临时工作区；测试通过与实际业务验收分别记录。
+验证基线：核心/真实 MCP/远程备份 **59 项**、已安装 Skill **9 项**、新增记忆界面 **15 项**通过；其他桌面回归与验证范围见文档。所有自动化测试使用临时工作区；测试通过与实际业务验收分别记录。

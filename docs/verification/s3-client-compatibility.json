@@ -1,0 +1,24 @@
+{
+  "version": "0.6.2",
+  "verified_at": "2026-10-22T10:43:03.149Z",
+  "endpoint": "https://s3.cstcloud.cn",
+  "clientApplication": "rclone",
+  "realAccountTest": {
+    "kind": "temporary_probe_only",
+    "put": true,
+    "getAndSHA256Validation": true,
+    "deleteProbe": true,
+    "message": "读写及下载校验通过，测试文件已清理"
+  },
+  "businessArchiveUploaded": false,
+  "credentialsPrintedOrExported": false,
+  "keychainDecryptWorked": true,
+  "coreTests": {
+    "passed": 58,
+    "failed": 0
+  },
+  "electronS3Tests": {
+    "passed": 5,
+    "failed": 0
+  }
+}

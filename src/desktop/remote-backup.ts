@@ -1,3 +1,4 @@
+import type { BuildMiddleware } from "@smithy/types";
 import { z } from "zod";
 import { createHash, randomUUID } from "node:crypto";
 import {
@@ -29,6 +30,14 @@ const configSchema = z
     bucket: z.string().max(255).default(""),
     prefix: z.string().max(1000).default("LocalFlow"),
     forcePathStyle: z.boolean().default(true),
+    s3ClientApplication: z
+      .enum(["standard", "rclone", "s3drive", "zotero", "custom"])
+      .default("standard"),
+    s3UserAgent: z
+      .string()
+      .max(256)
+      .regex(/^[\x20-\x7e]*$/, "客户端标识不能包含控制字符或非ASCII字符")
+      .default(""),
   })
   .strict();
 export type BackupConfig = z.infer<typeof configSchema>;
@@ -181,6 +190,8 @@ export class RemoteBackup {
         throw new Error("请填写有效的 Region，例如 us-east-1");
       if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(c.bucket))
         throw new Error("请填写 Bucket 名称，不要填写 URL 或路径");
+      if (c.s3ClientApplication === "custom" && !c.s3UserAgent.trim())
+        throw new Error("请填写自定义客户端 User-Agent");
       if (
         !c.forcePathStyle &&
         !/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/.test(c.bucket)
@@ -401,6 +412,31 @@ export class RemoteBackup {
         requestTimeout: this.options.timeoutMs ?? 120000,
       },
     });
+    // Some S3-compatible providers bind access keys to a client application.
+    // Override after the SDK sets its own header; retain SigV4 authentication.
+    const userAgent =
+      c.s3ClientApplication === "custom"
+        ? c.s3UserAgent.trim()
+        : (
+            {
+              standard: "",
+              rclone: "rclone/v1.74.0",
+              s3drive: "S3Drive",
+              zotero: "Zotero/8.0",
+            } as const
+          )[c.s3ClientApplication];
+    const identityMiddleware: BuildMiddleware<any, any> =
+      (next) => async (args) => {
+        const request = args.request as { headers: Record<string, string> };
+        request.headers["user-agent"] = userAgent;
+        return next(args);
+      };
+    if (userAgent)
+      client.middlewareStack.addRelativeTo(identityMiddleware, {
+        name: "localflowS3ClientIdentity",
+        relation: "after",
+        toMiddleware: "getUserAgentMiddleware",
+      });
     const key = [c.prefix.replace(/^\/+|\/+$/g, ""), name]
       .filter(Boolean)
       .join("/");
@@ -447,6 +483,15 @@ export class RemoteBackup {
     } catch (error) {
       const status = (error as { $metadata?: { httpStatusCode?: number } })
         .$metadata?.httpStatusCode;
+      if (
+        status === 401 &&
+        (new URL(c.endpoint).hostname === "cstcloud.cn" ||
+          new URL(c.endpoint).hostname.endsWith(".cstcloud.cn"))
+      ) {
+        throw new Error(
+          `S3 ${method} 失败（HTTP 401）：数据胶囊认证未通过。请将“创建密钥时选择的客户端”设为这把 AccessKey 在控制台绑定的应用（如 Rclone / S3Drive / Zotero）；标识不匹配也会返回401。若已匹配，再核对密钥是否有效及所属 Bucket。`,
+        );
+      }
       throw new Error(
         `S3 ${method} 失败${status ? `（HTTP ${status}）` : ""}；请检查网络、Endpoint、Region、凭据和 Bucket 读写权限`,
       );

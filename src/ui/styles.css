@@ -1527,6 +1527,16 @@ p {
   font-size: 10px;
   padding: 6px 8px;
 }
+.task-modal > .modal-heading,
+.task-modal > .editor-tabs,
+.task-modal > .issue-actions,
+.task-modal > .modal-footer {
+  flex: 0 0 auto;
+}
+.task-modal > .editor-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+}
 .editor-scroll {
   min-height: 100px;
 }
@@ -1935,6 +1945,52 @@ p {
 .context-card h3 {
   margin-top: 12px;
 }
+.context-card {
+  position: relative;
+  transition:
+    border-color 0.15s,
+    background 0.15s;
+}
+.context-card:hover {
+  border-color: var(--c-595575);
+  background: var(--c-20222e);
+}
+.context-card-open {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+.context-card-open:hover {
+  background: transparent;
+  color: var(--c-9290ff);
+}
+.context-card-open::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 9px;
+}
+.context-card-open > span {
+  color: var(--c-75819a);
+  font-weight: 400;
+}
+.context-card:has(.context-card-open:focus-visible) {
+  outline: 2px solid var(--c-9290ff);
+  outline-offset: 2px;
+}
+.context-card-open:focus-visible {
+  outline: none;
+}
+.context-card > .row-actions {
+  position: relative;
+  z-index: 1;
+}
 .context-meta {
   display: flex;
   flex-wrap: wrap;
@@ -2087,4 +2143,109 @@ p {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+}
+
+/* Share one native, keyboard-accessible menu across filters, forms and tables. */
+select:not([multiple]):not([size]) {
+  cursor: pointer;
+  border-radius: 8px;
+  transition:
+    border-color 0.15s,
+    background-color 0.15s;
+}
+select:not([multiple]):not([size]):hover:not(:disabled) {
+  border-color: var(--c-595575);
+}
+select:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+@supports (appearance: base-select) {
+  select:not([multiple]):not([size]),
+  select:not([multiple]):not([size])::picker(select) {
+    appearance: base-select;
+  }
+  select:not([multiple]):not([size]) {
+    align-items: center;
+    gap: 12px;
+    min-height: 32px;
+  }
+  select::picker-icon {
+    content: "";
+    width: 7px;
+    height: 7px;
+    flex-shrink: 0;
+    border-right: 1.5px solid currentColor;
+    border-bottom: 1.5px solid currentColor;
+    rotate: 45deg;
+    translate: 0 -2px;
+    margin-inline: auto 3px;
+    color: var(--c-939db5);
+  }
+  select:open {
+    border-color: var(--c-9290ff);
+    background-color: var(--c-20222e);
+  }
+  select:open::picker-icon {
+    rotate: 225deg;
+    translate: 0 2px;
+  }
+  select::picker(select) {
+    margin-block: 6px;
+    padding: 5px;
+    border: 1px solid var(--c-343541);
+    border-radius: 10px;
+    background: var(--c-191b24);
+    color: var(--c-e8e8f1);
+    box-shadow: 0 8px 28px rgb(0 0 0 / 22%);
+    min-inline-size: anchor-size(self-inline);
+    max-inline-size: min(560px, calc(100vw - 24px));
+    max-block-size: min(340px, 55vh);
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--c-595575) transparent;
+    font: inherit;
+    font-size: 13px;
+  }
+  select option {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    min-height: 34px;
+    padding: 8px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.4;
+  }
+  select option:hover,
+  select option:focus-visible {
+    outline: none;
+    background: var(--c-292739);
+  }
+  select option:checked {
+    color: var(--c-d0caff);
+    background: var(--c-252342);
+    font-weight: 500;
+  }
+  select option::checkmark {
+    order: 1;
+    margin-inline-start: auto;
+    color: var(--c-9290ff);
+    flex-shrink: 0;
+  }
+  select option:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+  select optgroup {
+    padding: 6px;
+    color: var(--c-939db5);
+    font-size: 12px;
+  }
+  :root[data-theme="light"] select::picker(select) {
+    box-shadow: 0 8px 28px rgb(30 35 55 / 12%);
+  }
 }

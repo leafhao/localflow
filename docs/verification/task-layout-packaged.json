@@ -1,0 +1,27 @@
+{
+  "ok": true,
+  "mode": "packaged",
+  "checks": [
+    "1200×850 / 100% / light / 任务与验收: bottom actions and save footer unobstructed",
+    "1200×850 / 100% / light / 续接记录: bottom actions and save footer unobstructed",
+    "1200×850 / 100% / light / 评论与活动: bottom actions and save footer unobstructed",
+    "1200×850 / 100% / dark / 任务与验收: bottom actions and save footer unobstructed",
+    "1200×850 / 100% / dark / 续接记录: bottom actions and save footer unobstructed",
+    "1200×850 / 100% / dark / 评论与活动: bottom actions and save footer unobstructed",
+    "1000×700 / 100% / light / 任务与验收: bottom actions and save footer unobstructed",
+    "1000×700 / 100% / light / 续接记录: bottom actions and save footer unobstructed",
+    "1000×700 / 100% / light / 评论与活动: bottom actions and save footer unobstructed",
+    "1000×700 / 100% / dark / 任务与验收: bottom actions and save footer unobstructed",
+    "1000×700 / 100% / dark / 续接记录: bottom actions and save footer unobstructed",
+    "1000×700 / 100% / dark / 评论与活动: bottom actions and save footer unobstructed",
+    "1000×700 / 125% / light / 任务与验收: bottom actions and save footer unobstructed",
+    "1000×700 / 125% / light / 续接记录: bottom actions and save footer unobstructed",
+    "1000×700 / 125% / light / 评论与活动: bottom actions and save footer unobstructed",
+    "1000×700 / 125% / dark / 任务与验收: bottom actions and save footer unobstructed",
+    "1000×700 / 125% / dark / 续接记录: bottom actions and save footer unobstructed",
+    "1000×700 / 125% / dark / 评论与活动: bottom actions and save footer unobstructed",
+    "save button persists changes at smallest window and 125% zoom"
+  ],
+  "errors": [],
+  "workspace": "temporary isolated workspace"
+}

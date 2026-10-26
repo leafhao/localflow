@@ -294,6 +294,40 @@ export function RemoteBackupSettings() {
                   )}
                 </div>
                 <label>
+                  创建密钥时选择的客户端
+                  <select
+                    aria-label="S3 客户端应用"
+                    value={form.s3ClientApplication}
+                    onChange={(e) =>
+                      update({
+                        s3ClientApplication: e.target
+                          .value as BackupConfig["s3ClientApplication"],
+                      })
+                    }
+                  >
+                    <option value="standard">标准 S3（SDK 默认）</option>
+                    <option value="rclone">Rclone</option>
+                    <option value="s3drive">S3Drive</option>
+                    <option value="zotero">Zotero</option>
+                    <option value="custom">其他 / 自定义</option>
+                  </select>
+                </label>
+                {form.s3ClientApplication === "custom" && (
+                  <label>
+                    客户端 User-Agent
+                    <input
+                      aria-label="S3 自定义客户端标识"
+                      value={form.s3UserAgent}
+                      onChange={(e) => update({ s3UserAgent: e.target.value })}
+                      placeholder="填写服务商要求的客户端标识"
+                    />
+                  </label>
+                )}
+                <small>
+                  中国科技云数据胶囊：必须与创建这把 AccessKey
+                  时选择的客户端应用一致；不匹配可能返回401。已有密钥无需在这里重新填写。
+                </small>
+                <label>
                   存储桶（Bucket）
                   <input
                     aria-label="S3 Bucket"

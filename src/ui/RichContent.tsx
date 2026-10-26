@@ -1,3 +1,4 @@
+import { ModalBoundary } from "./ModalBoundary";
 import { useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -40,7 +41,7 @@ export function RichEditor({
   label: string;
   rows?: number;
 }) {
-  const [preview, setPreview] = useState(false);
+  const [preview, setPreview] = useState(() => !!value.trim());
   return (
     <div className="rich-editor">
       <div className="section-heading">
@@ -154,12 +155,12 @@ export function Attachments({
         <p className="muted">文件复制到本地工作区，原文件移动后仍可访问。</p>
       )}
       {image && (
-        <div className="image-preview">
+        <ModalBoundary onClose={() => setImage("")}><div className="image-preview">
           <button type="button" onClick={() => setImage("")}>
             关闭预览
           </button>
           <img src={image} alt="附件预览" />
-        </div>
+        </div></ModalBoundary>
       )}
       {error && <p className="error">{error}</p>}
     </section>
