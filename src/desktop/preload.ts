@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from "electron";
+import { contextBridge, ipcRenderer, webUtils } from "electron";
 import { operations } from "../core/model";
 const allowed = new Set<string>([
   ...operations,
@@ -14,6 +14,10 @@ const allowed = new Set<string>([
   "open_link",
   "attach",
   "attachment_image",
+  "attachment_preview",
+  "open_attachment",
+  "save_attachment",
+  "paste_attachment",
   "reveal_attachment",
   "export_bundle",
   "restore_bundle",
@@ -26,6 +30,17 @@ const allowed = new Set<string>([
   "pending_navigation",
 ]);
 contextBridge.exposeInMainWorld("localflow", {
+  importFiles: (
+    files: File[],
+    owner: { owner_type: string; owner_id: string },
+  ) => {
+    const paths = files.map((f) => webUtils.getPathForFile(f));
+    if (!paths.length || paths.some((p) => !p))
+      return Promise.reject(
+        new Error("请拖入本机真实文件；图片可用粘贴按钮添加"),
+      );
+    return ipcRenderer.invoke("attachment_files", { ...owner, paths });
+  },
   onNavigate: (callback: (id: string) => void) => {
     const handler = (_event: unknown, id: string) => callback(id);
     ipcRenderer.on("localflow-navigate", handler);

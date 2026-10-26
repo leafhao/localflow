@@ -2,6 +2,7 @@ import {
   app,
   BrowserWindow,
   nativeTheme,
+  nativeImage,
   ipcMain,
   dialog,
   Menu,
@@ -20,6 +21,7 @@ import {
   mkdirSync,
   readdirSync,
 } from "node:fs";
+import { canOpenAttachment, attachmentName } from "../core/attachment-files";
 import { RemoteBackup } from "./remote-backup";
 import { Store, defaultDataDir } from "../core/store";
 import { operations, type Operation } from "../core/model";
@@ -92,6 +94,39 @@ if (!app.requestSingleInstanceLock()) {
       }
       const page = join(__dirname, "../ui/index.html");
       const pageURL = pathToFileURL(page).href;
+      const importAttachments = (paths: string[], owner: any) => {
+        const added: any[] = [],
+          errors: string[] = [];
+        if (!["issue", "document", "context"].includes(owner.owner_type))
+          throw new Error("无效附件归属");
+        if (paths.length > 30) throw new Error("一次最多添加30个附件");
+        for (const path of paths) {
+          try {
+            added.push(
+              store.addAttachment(path, owner.owner_type, owner.owner_id),
+            );
+          } catch (e) {
+            errors.push(`${basename(path)}：${(e as Error).message}`);
+          }
+        }
+        return { added, errors };
+      };
+      ipcMain.handle("attachment_files", (event, input) => {
+        if (
+          !win ||
+          event.sender !== win.webContents ||
+          event.senderFrame?.url !== pageURL
+        )
+          throw new Error("无效调用来源");
+        if (
+          !Array.isArray(input?.paths) ||
+          !input.paths.every(
+            (p: unknown) => typeof p === "string" && p.length > 0,
+          )
+        )
+          throw new Error("请拖入本机真实文件");
+        return importAttachments(input.paths, input);
+      });
       ipcMain.handle(
         "localflow",
         async (event, operation: string, input: unknown) => {
@@ -137,7 +172,7 @@ if (!app.requestSingleInstanceLock()) {
             return value;
           }
           if (operation === "copy") {
-            clipboard.writeText(String(data.text || ""));
+            await clipboard.writeText(String(data.text || ""));
             return true;
           }
           if (operation === "open_link") {
@@ -154,14 +189,72 @@ if (!app.requestSingleInstanceLock()) {
             const chosen = await dialog.showOpenDialog(win, {
               properties: ["openFile", "multiSelections"],
             });
-            if (chosen.canceled) return [];
-            return chosen.filePaths.map((path) =>
-              store.addAttachment(path, data.owner_type, data.owner_id),
-            );
+            if (chosen.canceled) return { added: [], errors: [] };
+            return importAttachments(chosen.filePaths, data);
           }
           if (operation === "reveal_attachment") {
-            shell.showItemInFolder(store.attachmentPath(String(data.id)));
+            shell.showItemInFolder(
+              store.attachmentDisplayPath(String(data.id)),
+            );
             return true;
+          }
+          if (operation === "paste_attachment") {
+            const items = await clipboard.read();
+            const item = items.find((i) =>
+              i.types.some((t) =>
+                ["image/png", "image/jpeg", "image/webp"].includes(t),
+              ),
+            );
+            if (!item) throw new Error("剪贴板中没有图片");
+            const type = item.types.find((t) =>
+              ["image/png", "image/jpeg", "image/webp"].includes(t),
+            )!;
+            const blob = await item.getType(
+              type as "image/png" | "image/jpeg" | "image/webp",
+            );
+            if (blob.size > 50 * 1024 * 1024) throw new Error("图片超过50MB");
+            const image = nativeImage.createFromBuffer(
+              Buffer.from(await blob.arrayBuffer()),
+            );
+            if (image.isEmpty()) throw new Error("剪贴板中没有可用图片");
+            if (!["issue", "document", "context"].includes(data.owner_type))
+              throw new Error("无效附件归属");
+            return store.addAttachmentBytes(
+              image.toPNG(),
+              `粘贴图片-${Date.now()}.png`,
+              data.owner_type,
+              data.owner_id,
+            );
+          }
+          if (operation === "attachment_preview") {
+            const meta = store.attachmentInfo(String(data.id));
+            return {
+              ...store.attachmentPreview(meta.id),
+              can_open: canOpenAttachment(meta.data.name),
+            };
+          }
+          if (operation === "open_attachment") {
+            const meta = store.attachmentInfo(String(data.id));
+            if (!canOpenAttachment(meta.data.name))
+              throw new Error("此类型请预览或另存为后使用");
+            const error = await shell.openPath(
+              store.attachmentDisplayPath(meta.id),
+            );
+            if (error) throw new Error("无法打开此附件：" + error);
+            return true;
+          }
+          if (operation === "save_attachment") {
+            const meta = store.attachmentInfo(String(data.id));
+            const chosen = await dialog.showSaveDialog(win, {
+              title: "附件另存为",
+              defaultPath: join(
+                app.getPath("downloads"),
+                attachmentName(meta.data.name),
+              ),
+            });
+            if (chosen.canceled || !chosen.filePath) return null;
+            store.exportAttachment(meta.id, chosen.filePath);
+            return { saved: true };
           }
           if (operation === "attachment_image") {
             const e = store

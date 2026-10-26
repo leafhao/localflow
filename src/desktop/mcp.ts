@@ -5,6 +5,7 @@ import { z } from "zod";
 import { queryContextInput } from "../core/context";
 import { Store } from "../core/store";
 import {
+  bulkContextInput,
   agentEnterInput,
   agentCheckpointInput,
   memoryContextInput,
@@ -119,6 +120,11 @@ register(
   "agent_checkpoint",
   "Atomically save immutable checkpoint and task handoff, returning a persistence receipt. Requires current binding revision and context_token; context changes reject all writes.",
   agentCheckpointInput.shape,
+);
+register(
+  "bulk_contexts",
+  "Organize knowledge entries atomically with per-entry revisions; does not update pinned project references.",
+  bulkContextInput.shape,
 );
 register(
   "query_contexts",
@@ -247,7 +253,7 @@ register(
 );
 register(
   "save_entity",
-  "Create or update a local saved view, template, cycle, document, member, initiative, rule, notification, session, time_entry (issue_id, started_at, ended_at nullable, note) or project update. Shared work knowledge uses context (title, category, summary, body, sources, status draft/confirmed/deprecated, review_date, default_include). Pinned project context uses context_ref (project_id, context_id, version, notes). Historical context versions are managed automatically. Updates require current revision. kind determines the validated data schema.",
+  "Create or update a local saved view, template, cycle, document, member, initiative, rule, notification, session, time_entry (issue_id, started_at, ended_at nullable, note) or project update. Shared work knowledge uses context (title, category purpose, folder_id, type document/snippet/script/guide/memory, tags, language, favorite, summary, body, sources, status draft/confirmed/deprecated, review_date, default_include). Custom folders use knowledge_category (name,parent_id). Pinned project context uses context_ref (project_id, context_id, version, notes). Historical context versions are managed automatically. Updates require current revision. kind determines the validated data schema.",
   {
     kind: z.enum(
       Object.keys(entitySchemas).filter(

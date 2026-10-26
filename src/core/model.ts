@@ -123,6 +123,17 @@ export type Filters = z.infer<typeof filterSchema>;
 export const contextContent = z
   .object({
     title: z.string().trim().min(1).max(200),
+    folder_id: z.string().min(1).nullable().default(null),
+    type: z
+      .enum(["document", "snippet", "script", "guide", "memory"])
+      .default("document"),
+    tags: z
+      .array(z.string().trim().min(1).max(60))
+      .max(30)
+      .transform((v) => [...new Set(v)])
+      .default([]),
+    language: z.string().trim().max(40).default("plaintext"),
+    favorite: z.boolean().default(false),
     category: z
       .enum(["goal", "background", "resource", "convention", "decision"])
       .default("background"),
@@ -132,6 +143,22 @@ export const contextContent = z
     status: z.enum(["draft", "confirmed", "deprecated"]).default("draft"),
     review_date: dateSchema,
     default_include: z.boolean().default(false),
+  })
+  .strict();
+export const bulkContextInput = z
+  .object({
+    changes: z
+      .array(
+        z
+          .object({
+            id: z.string().min(1),
+            revision: z.number().int().positive(),
+            patch: contextContent.partial(),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(500),
   })
   .strict();
 export const workContextInput = z
@@ -228,6 +255,12 @@ export const entitySchemas = {
       ...checkpointContent.shape,
     })
     .strict(),
+  knowledge_category: z
+    .object({
+      name: z.string().trim().min(1).max(80),
+      parent_id: z.string().min(1).nullable().default(null),
+    })
+    .strict(),
   context: contextContent,
   context_version: z
     .object({
@@ -319,7 +352,7 @@ export const entitySchemas = {
     mime: z.string(),
     size: z.number().int().nonnegative(),
     sha256: z.string().regex(/^[a-f0-9]{64}$/),
-    owner_type: z.enum(["issue", "document"]),
+    owner_type: z.enum(["issue", "document", "context"]),
     owner_id: key,
     project_id: nullableKey,
   }),
@@ -443,6 +476,7 @@ export const operations = [
   "query_issues",
   "get_issue",
   "query_contexts",
+  "bulk_contexts",
   "get_context",
   "get_work_context",
   "get_memory_context",

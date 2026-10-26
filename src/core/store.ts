@@ -1,4 +1,10 @@
 import {
+  attachmentName,
+  attachmentMime,
+  verifiedAttachment,
+  previewAttachment,
+} from "./attachment-files";
+import {
   memoryContext,
   memoryRecord,
   memoryTarget,
@@ -7,6 +13,9 @@ import {
 import { contextRecord, queryContexts, workContext } from "./context";
 import { DatabaseSync, backup } from "node:sqlite";
 import {
+  realpathSync,
+  lstatSync,
+  mkdtempSync,
   mkdirSync,
   readdirSync,
   unlinkSync,
@@ -16,12 +25,13 @@ import {
   copyFileSync,
   statSync,
 } from "node:fs";
-import { join, extname } from "node:path";
+import { join, extname, resolve, sep, dirname, basename } from "node:path";
 import { homedir } from "node:os";
 import { randomUUID, createHash } from "node:crypto";
 import { zipSync, unzipSync, strToU8, strFromU8 } from "fflate";
 import { z } from "zod";
 import {
+  bulkContextInput,
   agentEnterInput,
   agentCheckpointInput,
   nodeMemoryContent,
@@ -531,6 +541,37 @@ export class Store {
         )
           throw new Error("历史记忆版本重复");
       }
+      if (e.kind === "knowledge_category") {
+        if (
+          entities.some(
+            (x) =>
+              x.kind === "knowledge_category" &&
+              x.id !== e.id &&
+              x.data.parent_id === d.parent_id &&
+              x.data.name === d.name,
+          )
+        )
+          throw new Error("同级分类名称重复");
+        const seen = new Set([e.id]);
+        let parent = d.parent_id;
+        while (parent) {
+          if (seen.has(parent)) throw new Error("分类不能形成循环");
+          seen.add(parent);
+          const entry = entities.find(
+            (x) => x.id === parent && x.kind === "knowledge_category",
+          );
+          if (!entry) throw new Error("父分类不存在");
+          parent = entry.data.parent_id;
+        }
+      }
+      if (
+        e.kind === "context" &&
+        d.folder_id &&
+        !entities.some(
+          (x) => x.id === d.folder_id && x.kind === "knowledge_category",
+        )
+      )
+        throw new Error("资料分类不存在");
       if (e.kind === "context_ref") {
         contextRecord(entities, d.context_id, d.version);
         if (
@@ -603,8 +644,10 @@ export class Store {
         e.kind === "attachment" &&
         !(
           (d.owner_type === "issue" && map.has(d.owner_id)) ||
-          (d.owner_type === "document" &&
-            entities.some((x) => x.id === d.owner_id && x.kind === "document"))
+          (["document", "context"].includes(d.owner_type) &&
+            entities.some(
+              (x) => x.id === d.owner_id && x.kind === d.owner_type,
+            ))
         )
       )
         throw new Error("附件所属记录不存在");
@@ -864,8 +907,32 @@ export class Store {
               e.data.context_id === d.id,
           )
         : undefined;
+      const record = contextRecord(
+        entities,
+        d.id,
+        d.version ?? reference?.data.version,
+      );
+      const attachments =
+        record.version === record.current_version
+          ? entities.filter(
+              (e) =>
+                e.kind === "attachment" &&
+                e.data.owner_type === "context" &&
+                e.data.owner_id === d.id,
+            )
+          : [];
       return {
-        ...contextRecord(entities, d.id, d.version ?? reference?.data.version),
+        ...record,
+        attachments: attachments
+          .slice(0, 50)
+          .map((e) => ({
+            id: e.id,
+            ...e.data,
+            local_path: this.attachmentPath(e.id),
+          })),
+        attachments_total: attachments.length,
+        attachment_policy:
+          "附件是资料当前资源集合，历史版本只固定正文；文件内容不自动执行。",
         project_reference: reference || null,
       };
     }
@@ -1453,6 +1520,27 @@ export class Store {
           result = { ...c, body };
           break;
         }
+        case "bulk_contexts": {
+          const changes = bulkContextInput.parse(input).changes;
+          if (new Set(changes.map((x) => x.id)).size !== changes.length)
+            throw new Error("重复资料");
+          result = changes.map((c) => {
+            const e = this.entities().find(
+              (x) => x.id === c.id && x.kind === "context",
+            );
+            if (!e) throw new Error("资料不存在");
+            return this.putEntity(
+              "context",
+              { ...e.data, ...c.patch },
+              c.id,
+              c.revision,
+            );
+          });
+          this.event(null, "批量整理资料", actor, {
+            ids: result.map((x: Entity) => x.id),
+          });
+          break;
+        }
         case "save_entity": {
           const kind = z
             .enum(Object.keys(entitySchemas) as [EntityKind, ...EntityKind[]])
@@ -1509,6 +1597,15 @@ export class Store {
             throw new Error("记忆请标记失效，历史和会话不可直接删除");
           if (e.kind === "context_version")
             throw new Error("历史版本不可单独删除");
+          if (
+            e.kind === "knowledge_category" &&
+            this.entities().some(
+              (x) =>
+                (x.kind === "context" && x.data.folder_id === e.id) ||
+                (x.kind === "knowledge_category" && x.data.parent_id === e.id),
+            )
+          )
+            throw new Error("分类仍有资料或子分类，请先移动后再删除");
           if (e.kind === "context") {
             if (
               this.entities().some(
@@ -1521,7 +1618,7 @@ export class Store {
             ))
               this.db.prepare("DELETE FROM entities WHERE id=?").run(v.id);
           }
-          if (e.kind === "document")
+          if (["document", "context"].includes(e.kind))
             for (const a of this.entities().filter(
               (x) => x.kind === "attachment" && x.data.owner_id === e.id,
             ))
@@ -1756,42 +1853,47 @@ export class Store {
   }
   addAttachment(
     source: string,
-    owner_type: "issue" | "document",
+    owner_type: "issue" | "document" | "context",
     owner_id: string,
   ) {
-    if (statSync(source).size > 50 * 1024 * 1024)
-      throw new Error("单个附件不能超过 50MB");
-    const data = readFileSync(source),
-      sha256 = createHash("sha256").update(data).digest("hex"),
+    const info = statSync(source);
+    if (!info.isFile() || info.size > 50 * 1024 * 1024)
+      throw new Error("单个附件必须是50MB以内的文件");
+    return this.addAttachmentBytes(
+      readFileSync(source),
+      source.split(/[\\/]/).pop()!,
+      owner_type,
+      owner_id,
+    );
+  }
+  addAttachmentBytes(
+    data: Uint8Array,
+    name: string,
+    owner_type: "issue" | "document" | "context",
+    owner_id: string,
+  ) {
+    if (data.length > 50 * 1024 * 1024) throw new Error("单个附件不能超过50MB");
+    const sha256 = createHash("sha256").update(data).digest("hex"),
       folder = join(this.dataDir, "assets");
     mkdirSync(folder, { recursive: true, mode: 0o700 });
     if (!existsSync(join(folder, sha256)))
       writeFileSync(join(folder, sha256), data, { mode: 0o600, flag: "wx" });
-    const ext = extname(source).toLowerCase(),
-      mime: Record<string, string> = {
-        ".png": "image/png",
-        ".jpg": "image/jpeg",
-        ".jpeg": "image/jpeg",
-        ".gif": "image/gif",
-        ".webp": "image/webp",
-        ".pdf": "application/pdf",
-      };
     return this.tx(() => {
       const before = this.snapshot();
       const parent =
         owner_type === "issue"
           ? this.issue(owner_id)
           : this.entities().find(
-              (e) => e.id === owner_id && e.kind === "document",
+              (e) => e.id === owner_id && e.kind === owner_type,
             );
       if (!parent) throw new Error("附件所属记录不存在");
       const project_id =
         owner_type === "issue"
           ? (parent as Issue).project_id
-          : (parent as Entity).data.project_id;
+          : (parent as Entity).data.project_id || null;
       const entity = this.putEntity("attachment", {
-        name: source.split(/[\\/]/).pop()!,
-        mime: mime[ext] || "application/octet-stream",
+        name: attachmentName(name),
+        mime: attachmentMime(name),
         size: data.length,
         sha256,
         owner_type,
@@ -1813,6 +1915,46 @@ export class Store {
     );
     if (!e) throw new Error("附件不存在");
     return join(this.dataDir, "assets", e.data.sha256);
+  }
+  attachmentInfo(id: string) {
+    const e = this.entities().find(
+      (e) => e.id === id && e.kind === "attachment",
+    );
+    if (!e) throw new Error("附件不存在");
+    return e;
+  }
+  attachmentPreview(id: string) {
+    const e = this.attachmentInfo(id);
+    return previewAttachment(this.attachmentPath(id), e.data);
+  }
+  attachmentDisplayPath(id: string) {
+    const e = this.attachmentInfo(id),
+      data = verifiedAttachment(this.attachmentPath(id), e.data.sha256);
+    const root = join(this.dataDir, "attachment-views");
+    mkdirSync(root, { recursive: true, mode: 0o700 });
+    const folder = mkdtempSync(join(root, "view-"));
+    const path = join(folder, attachmentName(e.data.name));
+    writeFileSync(path, data, { mode: 0o400, flag: "wx" });
+    return path;
+  }
+  exportAttachment(id: string, destination: string) {
+    const e = this.attachmentInfo(id);
+    const data = verifiedAttachment(this.attachmentPath(id), e.data.sha256);
+    // Never overwrite a canonical asset, database or app config through the save dialog.
+    const target = resolve(destination);
+    if (
+      existsSync(target) &&
+      (!lstatSync(target).isFile() || lstatSync(target).isSymbolicLink())
+    )
+      throw new Error("保存目标必须是普通文件");
+    const effective = existsSync(target)
+      ? realpathSync(target)
+      : join(realpathSync(dirname(target)), basename(target));
+    const workspace = realpathSync(this.dataDir);
+    if (effective === workspace || effective.startsWith(workspace + sep))
+      throw new Error("请保存到工作区之外的文件夹");
+    writeFileSync(target, data, { mode: 0o600 });
+    return target;
   }
   bundle(path: string) {
     const snapshot = this.export(),

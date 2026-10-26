@@ -32,6 +32,7 @@ Node >=22.16。`build` 先做 TypeScript 检查，再构建桌面入口与 rende
 | 资料卡片与选择菜单 | `node scripts/ui-polish-smoke.mjs` |
 | 任务描述与 Esc 草稿 | `node scripts/description-preview-smoke.mjs` |
 | 弹窗、焦点与跨任务草稿 | `node scripts/unified-dialog-smoke.mjs` |
+| 工作资料库和附件 | `node scripts/knowledge-attachments-smoke.mjs` |
 | 任务底部布局、缩放与保存 | `node scripts/task-layout-smoke.mjs` |
 | 已安装 Skill CLI | `python3 scripts/skill-smoke.py` |
 

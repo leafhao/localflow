@@ -96,3 +96,16 @@ kind=context_ref：data 为 project_id、context_id、version(固定公共条目
 - `agent_enter {client,session_key,project_id?,issue_id?,revision?,directory?,checkpoint?,context_token?,abandon_reason?}`：新绑定需目标；已有绑定需当前 revision，省略目标则恢复自身绑定。返回 binding、packet、context_changed。每次进入视为新工作阶段，需要下一次检查点。切换前保存或在请求里附旧目标检查点。abandon_reason 仅在用户明确放弃时使用。
 - `agent_checkpoint {binding_id,revision,context_token,handoff,artifacts?}`：handoff 必须含 current/decisions/questions/next 四字段。成功返回 saved、receipt、checkpoint、更新后的 binding。任何上下文变化拒写；重读并合并。回执丢失时先查会话 last_checkpoint_id，不能盲目重复写。
 - CLI `resume [--project UUID|--issue KEY] [--client codex] [--session ID] [--directory PATH]` 自动使用 CODEX_THREAD_ID。`checkpoint --input 文件|-` 直接提交上述检查点 JSON，版本与指纹必须来自 agent_enter 或上次保存回执，不自动读取新 revision 来掩盖冲突。
+
+
+## 工作资料库（0.7）
+
+context 额外字段：folder_id（业务分类ID或null）、type(document/snippet/script/guide/memory)、tags（最多30个字符串）、language、favorite。旧 category 是上下文用途，保留原枚举。新字段默认文档、未分类、无标签、不收藏；不会仅因类型或收藏自动参与Agent继承。
+
+`save_entity kind=knowledge_category` 使用 `{name,parent_id:null或分类ID}`；支持改名和改父级，禁止环、同级重名；有子分类或资料时不可直接删除。
+
+`query_contexts` 支持 folder_id（含子分类，all/uncategorized）、type（all或资料类型）、tags（全部标签匹配）、favorite、project_id（筛选引用该资料的项目）、sort(updated/title/created)，保留旧参数和分页。
+
+`bulk_contexts {changes:[{id,revision,patch}]}` 在单事务内逐条版本校验，最多500条；失败全部回滚。patch 为 context 字段子集；元数据整理也保存历史，不自动改变项目固定引用。标签更名合并使用当前受影响资料的 tags 数组批量更新。
+
+`get_context` 在最新正文版本附带附件索引（前50项，另有attachments_total），含原名、ID、大小、哈希、local_path；附件内容不自动执行。附件为当前集合，不冒充历史正文版本的附件快照。桌面支持文件添加/预览/另存为；CLI/MCP仍不提供任意本机文件读写。

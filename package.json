@@ -1,7 +1,7 @@
 {
   "name": "localflow",
   "productName": "LocalFlow",
-  "version": "0.6.3",
+  "version": "0.7.0",
   "private": true,
   "description": "Offline personal project management with local AI integration",
   "main": "dist/desktop/main.cjs",
@@ -28,6 +28,7 @@
     "@aws-sdk/client-s3": "3.1155.0",
     "@modelcontextprotocol/sdk": "1.32.1",
     "fflate": "^0.8.3",
+    "highlight.js": "11.12.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "react-markdown": "^10.1.0",

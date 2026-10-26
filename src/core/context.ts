@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   workContextInput,
+  contextContent,
   category,
   type Entity,
   type Snapshot,
@@ -28,7 +29,9 @@ export function contextRecord(
     updated_at:
       number === current.revision ? current.updated_at : old!.data.saved_at,
     current_updated_at: current.updated_at,
-    data: number === current.revision ? current.data : old!.data.content,
+    data: contextContent.parse(
+      number === current.revision ? current.data : old!.data.content,
+    ),
     versions: [
       ...entities
         .filter((e) => e.kind === "context_version" && e.data.context_id === id)
@@ -44,6 +47,14 @@ export const queryContextInput = z
     category: z
       .enum(["all", "goal", "background", "resource", "convention", "decision"])
       .default("all"),
+    folder_id: z.string().default("all"),
+    type: z
+      .enum(["all", "document", "snippet", "script", "guide", "memory"])
+      .default("all"),
+    tags: z.array(z.string()).default([]),
+    favorite: z.boolean().optional(),
+    project_id: z.string().optional(),
+    sort: z.enum(["updated", "title", "created"]).default("updated"),
     offset: z.number().int().min(0).default(0),
     limit: z.number().int().min(1).max(100).default(30),
   })
@@ -51,18 +62,53 @@ export const queryContextInput = z
 export function queryContexts(s: Snapshot, input: unknown) {
   const d = queryContextInput.parse(input),
     query = d.query.toLowerCase();
+  const folderIds = new Set([d.folder_id]);
+  const children = new Map<string, string[]>();
+  for (const e of s.entities)
+    if (e.kind === "knowledge_category" && e.data.parent_id) {
+      const list = children.get(e.data.parent_id) || [];
+      list.push(e.id);
+      children.set(e.data.parent_id, list);
+    }
+  const pending = [d.folder_id];
+  while (pending.length)
+    for (const id of children.get(pending.pop()!) || [])
+      if (!folderIds.has(id)) {
+        folderIds.add(id);
+        pending.push(id);
+      }
   const all = s.entities
     .filter(
       (e) =>
         e.kind === "context" &&
+        (d.folder_id === "all" ||
+          (d.folder_id === "uncategorized"
+            ? !e.data.folder_id
+            : folderIds.has(e.data.folder_id))) &&
+        (d.type === "all" || (e.data.type || "document") === d.type) &&
+        d.tags.every((t) => (e.data.tags || []).includes(t)) &&
+        (d.favorite === undefined || !!e.data.favorite === d.favorite) &&
+        (!d.project_id ||
+          s.entities.some(
+            (r) =>
+              r.kind === "context_ref" &&
+              r.data.project_id === d.project_id &&
+              r.data.context_id === e.id,
+          )) &&
         (d.status === "all" || e.data.status === d.status) &&
         (d.category === "all" || e.data.category === d.category) &&
         (!query ||
-          `${e.data.title} ${e.data.summary} ${e.data.body} ${e.data.sources.join(" ")}`
+          `${e.data.title} ${e.data.summary} ${e.data.body} ${e.data.sources.join(" ")} ${(e.data.tags || []).join(" ")} ${e.data.language || ""}`
             .toLowerCase()
             .includes(query)),
     )
-    .sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+    .sort((a, b) =>
+      d.sort === "title"
+        ? a.data.title.localeCompare(b.data.title)
+        : d.sort === "created"
+          ? b.created_at.localeCompare(a.created_at)
+          : b.updated_at.localeCompare(a.updated_at),
+    );
   return {
     total: all.length,
     offset: d.offset,
@@ -71,6 +117,11 @@ export function queryContexts(s: Snapshot, input: unknown) {
       revision: e.revision,
       updated_at: e.updated_at,
       title: e.data.title,
+      folder_id: e.data.folder_id || null,
+      type: e.data.type || "document",
+      tags: e.data.tags || [],
+      language: e.data.language || "plaintext",
+      favorite: !!e.data.favorite,
       category: e.data.category,
       summary: e.data.summary,
       status: e.data.status,
@@ -271,6 +322,9 @@ export function workContext(s: Snapshot, input: unknown) {
       reference_id: e.reference_id,
       title: e.data.title,
       category: e.data.category,
+      type: e.data.type,
+      language: e.data.language,
+      tags: e.data.tags,
       status: e.data.status,
       review_date: e.data.review_date,
       summary: e.data.summary,

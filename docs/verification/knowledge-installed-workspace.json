@@ -1,0 +1,25 @@
+{
+  "version": "0.7.0",
+  "installed": "/Applications/LocalFlow.app",
+  "previous_app": "/Users/longfeihao/workspace/localflow/release/LocalFlow-before-0.7.0-20261026-094225.app",
+  "workspace_unchanged": true,
+  "before": {
+    "sha256": "f3146f92eabf379da4aea5969d95f1cb1b15120b48e74d24e8efab4b3aa1af37",
+    "counts": {
+      "projects": 1,
+      "issues": 7,
+      "milestones": 1,
+      "entities": 29
+    }
+  },
+  "after": {
+    "sha256": "f3146f92eabf379da4aea5969d95f1cb1b15120b48e74d24e8efab4b3aa1af37",
+    "counts": {
+      "projects": 1,
+      "issues": 7,
+      "milestones": 1,
+      "entities": 29
+    }
+  },
+  "sensitive_contents_printed": false
+}

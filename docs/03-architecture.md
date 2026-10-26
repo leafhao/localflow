@@ -1,4 +1,4 @@
-# 架构、数据与接口（0.6.1）
+# 架构、数据与接口（0.7.0）
 
 ## 分层
 
@@ -51,7 +51,7 @@ schema user_version=2；旧 v1 打开前通过 VACUUM INTO 留一份 migrations/
 
 JSON 格式 2 包含实体/设置，兼容格式 1。空库 import 拒绝覆盖；明确恢复操作可替换现有工作区。SQLite 恢复通过只读源连接在线复制到临时目录，再解析与业务校验，源备份不改写。桌面恢复前保存当前 SQLite。
 
-附件 <=50MB，复制为 assets/SHA256，原文件移动不影响内容；图片预览 <=10MB。移除附件元数据后暂不回收磁盘字节，以保留撤销/历史恢复所需内容。SQLite 和 JSON 不带附件字节；完整 .localflow ZIP 包含 JSON 与附件，校验路径、大小和 SHA256，总未压缩内容限制 200MB。事务失败可能留下无害的恢复文件或未引用资产。
+附件 <=50MB，复制为 assets/SHA256，原文件移动不影响内容；图片预览 <=10MB，UTF-8文本/代码预览 <=1MiB。原名和后缀保存在元数据；系统打开/Finder定位使用独立只读原名副本（attachment-views），不直接暴露assets/hash。副本不写回已保存附件，也不进入归档；另存为通过系统对话框选择工作区外的普通文件。移除附件元数据后暂不回收磁盘字节，以保留撤销/历史恢复所需内容。SQLite 和 JSON 不带附件字节；完整 .localflow ZIP 包含 JSON 与附件，校验路径、大小和 SHA256，总未压缩内容限制 200MB。事务失败可能留下无害的恢复文件或未引用资产。
 
 ## 接口与 AI
 
@@ -81,3 +81,16 @@ renderer经remote_backup_state/save/run/test白名单调用主进程RemoteBackup
 remote-backup.json独立于业务导出，WebDAV密码和S3凭据分别safeStorage异步加密；界面只取hasPassword/hasS3Credentials。原子写入、进程内互斥、持久化状态、到期调度、失败每小时重试沿用现有机制。旧rclone配置仅迁移为停用S3，不能自动上传；无凭据不启动S3定时。生产端点HTTPS，隔离测试可用回环HTTP，renderer继续禁止外网。
 
 默认关闭，不增加服务器或常驻服务；完全退出后暂停。不提供多用户、跨设备合并、远端自动清理或自动恢复。控制台下载归档后复用原有恢复流程。
+
+
+## 工作资料库与附件接口（0.7.0）
+
+复用context及历史/引用实体，新增knowledge_category（name、parent_id）。context扩展folder_id、type、tags、language、favorite；原category保持上下文用途语义。旧条目读取时补默认文档/未分类/无标签，不改写原正文；没有SQL结构升级。分类在Store校验存在性、同级重名和父级环；有资料/子分类时禁止删除。历史分类ID保留，但分类名称和树结构为当前组织结构。
+
+query_contexts支持分类及后代、类型、全部标签匹配、收藏、项目引用过滤和排序。bulk_contexts接收最多500个{id,revision,patch}，在单事务内更新并保留历史，任一冲突全部回滚；项目固定版本不自动变化。类型、标签和收藏不自动改变default_include。get_context返回最新正文对应的当前附件索引（最多50项并返回总数），历史正文不冒充历史附件快照。
+
+附件owner_type支持issue/document/context，原始字节仍以SHA256去重。主进程提供attachment_preview/open_attachment/save_attachment/paste_attachment/reveal_attachment，按已保存ID读取并校验原始字节。图片用本地data URL，文本用转义的代码展示；PDF/Office调用shell.openPath打开原名副本并检查返回错误，可执行类型不从打开按钮运行。save_attachment拒绝工作区内部路径和符号链接目标，取消不写文件。移除只删除关联元数据，原始资产保留以支持撤销和其他同哈希关联。
+
+拖放通过preload.importFiles调用webUtils.getPathForFile获取真实File路径，经独立attachment_files通道验证调用来源；renderer普通call不接受任意导入路径。多选逐项反馈成功和错误；剪贴板图片使用当前Electron异步Clipboard接口读取、原生解码并保存PNG。renderer仍无Node/任意文件系统权限。highlight.js仅加载core和常用语言，在本机转义/高亮文本，不能执行代码。
+
+实现与验证范围见[资料库与附件方案](18-knowledge-and-attachments.md)。已有MCP长连接需重连刷新新增工具/参数；CLI和桌面使用同一Store，客户端配置不自动修改。

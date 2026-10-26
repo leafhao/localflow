@@ -33,6 +33,7 @@ import {
 declare global {
   interface Window {
     localflow: {
+      importFiles: (files: File[], owner: {owner_type: string; owner_id: string}) => Promise<any>;
       onNavigate: (callback: (id: string) => void) => () => void;
       call: (
         operation:
@@ -45,6 +46,10 @@ declare global {
           | "open_link"
           | "attach"
           | "attachment_image"
+          | "attachment_preview"
+          | "open_attachment"
+          | "save_attachment"
+          | "paste_attachment"
           | "reveal_attachment"
           | "export_bundle"
           | "restore_bundle"

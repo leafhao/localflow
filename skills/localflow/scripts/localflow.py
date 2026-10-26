@@ -14,7 +14,7 @@ OPERATIONS = {
     "create_issue", "update_issue", "add_comment", "edit_comment", "bulk_update",
     "trash_issues", "restore_issues", "copy_issue", "move_issues", "save_entity",
     "delete_entity", "update_settings", "undo", "reorder_issues", "purge_issues", "tick",
-    "get_work_context", "get_context", "query_contexts",
+    "get_work_context", "get_context", "query_contexts", "bulk_contexts",
     "get_memory_context", "get_memory", "get_checkpoint", "save_memory", "agent_sessions", "agent_enter", "agent_checkpoint",
 }
 

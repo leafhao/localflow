@@ -2249,3 +2249,224 @@ select:disabled {
     box-shadow: 0 8px 28px rgb(30 35 55 / 12%);
   }
 }
+
+/* Working knowledge library: metadata stays distinct from agent inheritance. */
+.knowledge-tools,
+.knowledge-batch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+  padding: 14px;
+  margin: 12px 0;
+  border: 1px solid var(--c-303440);
+  border-radius: 10px;
+  background: var(--c-191b24);
+}
+.knowledge-tools label,
+.knowledge-batch label {
+  font-size: 11px;
+  min-width: 110px;
+}
+.knowledge-tools .check-row {
+  align-self: center;
+  margin: 0;
+}
+.knowledge-batch {
+  border-color: var(--c-595575);
+}
+.knowledge-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.knowledge-tags span {
+  font-size: 11px;
+  color: var(--c-b7aedc);
+  background: var(--c-252342);
+  padding: 3px 7px;
+  border-radius: 5px;
+}
+.knowledge-manager {
+  width: 760px;
+}
+.knowledge-manager form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-block: 12px;
+  border-bottom: 1px solid var(--c-303440);
+}
+.code-input {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  tab-size: 4;
+  white-space: pre;
+  overflow: auto;
+}
+.code-block {
+  border: 1px solid var(--c-343541);
+  border-radius: 8px;
+  overflow: hidden;
+  min-width: 0;
+  max-width: 100%;
+  background: var(--c-11141c);
+}
+.code-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 12px;
+  background: var(--c-191b24);
+  border-bottom: 1px solid var(--c-303440);
+  font-size: 11px;
+  color: var(--c-939db5);
+}
+.code-toolbar button {
+  font-size: 11px;
+  padding: 4px 8px;
+}
+.code-block > pre,
+.markdown .code-block > pre {
+  margin: 0;
+  padding: 16px;
+  overflow: auto;
+  max-height: 540px;
+  line-height: 1.65;
+  background: transparent;
+  border: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  white-space: pre;
+}
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-literal {
+  color: var(--c-b19cf6);
+}
+.hljs-string,
+.hljs-attr {
+  color: var(--c-70bea2);
+}
+.hljs-number,
+.hljs-title {
+  color: var(--c-d4a258);
+}
+.hljs-comment {
+  color: var(--c-77829b);
+  font-style: italic;
+}
+.attachment-dropzone {
+  border: 1px dashed var(--c-343541);
+  border-radius: 10px;
+  padding: 16px;
+  transition: border-color 0.15s;
+}
+.attachment-dropzone.dragging {
+  border-color: var(--c-9290ff);
+  background: var(--c-252342);
+}
+.file-card {
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--c-303440);
+  border-radius: 8px;
+  flex-wrap: wrap;
+}
+.file-card .file-type {
+  flex: 0 0 46px;
+  min-width: 0;
+  font-size: 10px;
+  text-align: center;
+  padding: 12px 2px;
+  background: var(--c-252342);
+  color: var(--c-b7aedc);
+  border-radius: 6px;
+}
+.file-info {
+  flex: 1;
+  min-width: 120px;
+  overflow-wrap: anywhere;
+}
+.file-card .file-name {
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  font-size: 12px;
+  color: var(--c-c8bdf9);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.file-card .file-name:hover {
+  text-decoration: underline;
+}
+.file-info small {
+  font-size: 10px;
+  margin-top: 5px;
+}
+.attachment-preview {
+  width: 1000px;
+}
+.attachment-preview > .modal-heading,
+.attachment-preview > .modal-footer {
+  flex: 0 0 auto;
+}
+.attachment-preview > .editor-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.attachment-preview img {
+  max-height: 55vh;
+}
+.context-page > .section-heading h1 {
+  margin: 0;
+}
+.context-page > .section-heading p {
+  margin: 5px 0 0;
+}
+.context-page > .section-heading {
+  margin-bottom: 12px;
+}
+.context-page .context-scope {
+  padding: 10px 12px;
+  gap: 14px;
+  margin-bottom: 12px;
+  align-items: center;
+}
+.context-page .context-scope > label {
+  flex-direction: row;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+  gap: 10px;
+  font-size: 11px;
+}
+.context-scope select {
+  width: 280px;
+  max-width: 100%;
+}
+.knowledge-help {
+  font-size: 11px;
+  color: var(--c-939db5);
+}
+.knowledge-help summary {
+  cursor: pointer;
+}
+.knowledge-help .section-note {
+  max-width: 500px;
+  margin-bottom: 0;
+}
+.context-page .context-tabs {
+  margin-bottom: 10px;
+}
+.context-page .context-filters {
+  margin: 12px 0;
+}
+.context-page .knowledge-tools {
+  padding: 10px 12px;
+  gap: 10px;
+}
+.context-page .banner {
+  padding: 8px 12px;
+  margin-block: 8px;
+}

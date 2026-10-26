@@ -1,7 +1,16 @@
 import { ModalBoundary } from "./ModalBoundary";
 import { useEffect, useState } from "react";
 import type { State, Entity } from "../core/model";
-import { Markdown, RichEditor } from "./RichContent";
+import { CodeBlock, languages } from "./CodeBlock";
+import {
+  KnowledgeOrganization,
+  knowledgeTypes,
+  folderName,
+  folders,
+  initialKnowledgeFilters,
+  splitTags,
+} from "./KnowledgeOrganization";
+import { Attachments, Markdown, RichEditor } from "./RichContent";
 export const contextCategories: Record<string, string> = {
   goal: "共同目标",
   background: "业务背景",
@@ -16,6 +25,11 @@ const statusNames: Record<string, string> = {
 };
 const blank = () => ({
   title: "",
+  folder_id: null as string | null,
+  type: "document",
+  tags: [] as string[],
+  language: "plaintext",
+  favorite: false,
   category: "background",
   summary: "",
   body: "",
@@ -35,6 +49,8 @@ export function WorkContext({
   projectId: string;
   onProject: (id: string) => void;
 }) {
+  const [knowledge, setKnowledge] = useState({ ...initialKnowledgeFilters }),
+    [selected, setSelected] = useState<string[]>([]);
   const [tab, setTab] = useState("library"),
     [query, setQuery] = useState(""),
     [status, setStatus] = useState("all"),
@@ -45,6 +61,7 @@ export function WorkContext({
       data: ReturnType<typeof blank>;
     } | null>(null),
     [sourceText, setSourceText] = useState("");
+  const [tagText, setTagText] = useState("");
   const [reference, setReference] = useState<{
     entity?: Entity;
     context_id: string;
@@ -96,6 +113,7 @@ export function WorkContext({
   );
   const project = state.projects.find((p) => p.id === projectId);
   const run = async (fn: () => Promise<void>) => {
+    if (busy) return;
     setBusy(true);
     setError("");
     try {
@@ -120,10 +138,11 @@ export function WorkContext({
     setReading(null);
     setEditor(
       e
-        ? { id: e.id, revision: e.revision, data: { ...e.data } }
+        ? { id: e.id, revision: e.revision, data: { ...blank(), ...e.data } }
         : { data: blank() },
     );
     setSourceText(e?.data.sources.join("\n") || "");
+    setTagText((e?.data.tags || []).join(", "));
   };
   const discard = () => {
     setEditor(null);
@@ -142,13 +161,34 @@ export function WorkContext({
   const filtered = contexts
     .filter(
       (e) =>
+        (knowledge.folder === "all" ||
+          (knowledge.folder === "uncategorized"
+            ? !e.data.folder_id
+            : folderName(state, e.data.folder_id) ===
+                folderName(state, knowledge.folder) ||
+              folderName(state, e.data.folder_id).startsWith(
+                folderName(state, knowledge.folder) + " / ",
+              ))) &&
+        (knowledge.type === "all" ||
+          (e.data.type || "document") === knowledge.type) &&
+        (!knowledge.tag || (e.data.tags || []).includes(knowledge.tag)) &&
+        (!knowledge.favorite || !!e.data.favorite) &&
+        (!knowledge.linked ||
+          projectId === "all" ||
+          refs.some((r) => r.data.context_id === e.id)) &&
         (status === "all" || e.data.status === status) &&
         (category === "all" || e.data.category === category) &&
-        `${e.data.title} ${e.data.summary} ${e.data.body} ${e.data.sources.join(" ")}`
+        `${e.data.title} ${e.data.summary} ${e.data.body} ${e.data.sources.join(" ")} ${(e.data.tags || []).join(" ")} ${e.data.language || ""}`
           .toLowerCase()
           .includes(query.toLowerCase()),
     )
-    .sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+    .sort((a, b) =>
+      knowledge.sort === "title"
+        ? a.data.title.localeCompare(b.data.title)
+        : knowledge.sort === "created"
+          ? b.created_at.localeCompare(a.created_at)
+          : b.updated_at.localeCompare(a.updated_at),
+    );
   const packetStale =
     packet && state.events.some((e) => e.created_at > packet.generated_at);
   return (
@@ -157,7 +197,8 @@ export function WorkContext({
         <div>
           <h1>工作上下文</h1>
           <p className="section-note">
-            跨项目维护共同背景，让 agent 从同一份依据开始工作。
+            管理文档、代码、脚本和共同记忆；按需关联项目，为 agent
+            提供所需资料。
           </p>
         </div>
         <button className="primary" onClick={() => edit()}>
@@ -180,9 +221,12 @@ export function WorkContext({
             ))}
           </select>
         </label>
-        <p className="section-note">
-          默认提供的已确认资料会用于新项目；项目引用固定版本，更新需主动选择。草稿不会自动成为共同依据。
-        </p>
+        <details className="knowledge-help">
+          <summary>Agent 继承说明</summary>
+          <p className="section-note">
+            仅默认提供的已确认资料或项目固定引用参与上下文。收藏、分类、类型和标签不自动注入。项目固定版本需主动更新。
+          </p>
+        </details>
       </div>
       <div className="view-switch context-tabs">
         {[
@@ -216,7 +260,11 @@ export function WorkContext({
           有未保存的公共资料草稿。
           <button
             onClick={() => {
-              setEditor(draft.editor);
+              setEditor({
+                ...draft.editor,
+                data: { ...blank(), ...draft.editor.data },
+              });
+              setTagText((draft.editor.data.tags || []).join(", "));
               setSourceText(draft.sourceText || "");
               setDraft(null);
             }}
@@ -247,7 +295,7 @@ export function WorkContext({
               value={category}
               onChange={(e) => setCategory(e.target.value)}
             >
-              <option value="all">所有分类</option>
+              <option value="all">所有上下文用途</option>
               {Object.entries(contextCategories).map(([id, label]) => (
                 <option key={id} value={id}>
                   {label}
@@ -277,6 +325,30 @@ export function WorkContext({
               条默认提供
             </span>
           </div>
+          <KnowledgeOrganization
+            state={state}
+            filters={knowledge}
+            setFilters={setKnowledge}
+            selected={selected}
+            onSelection={setSelected}
+            projectId={projectId}
+            run={run}
+            error={error}
+            busy={busy}
+          />
+          {filtered.length > 0 && (
+            <label className="check-row">
+              <input
+                type="checkbox"
+                aria-label="选择全部筛选资料"
+                checked={filtered.every((e) => selected.includes(e.id))}
+                onChange={(e) =>
+                  setSelected(e.target.checked ? filtered.map((c) => c.id) : [])
+                }
+              />
+              选择当前筛选结果（{filtered.length} 条）
+            </label>
+          )}
           {!contexts.length && (
             <div className="empty compact">
               <h2>先建立共同依据</h2>
@@ -293,6 +365,10 @@ export function WorkContext({
             <article className="feature-card context-card" key={e.id}>
               <div>
                 <div className="context-meta">
+                  <span>
+                    {knowledgeTypes[e.data.type || "document"]} ·{" "}
+                    {folderName(state, e.data.folder_id)}
+                  </span>
                   <span>{contextCategories[e.data.category]}</span>
                   <span className={`context-status ${e.data.status}`}>
                     {statusNames[e.data.status]}
@@ -316,6 +392,11 @@ export function WorkContext({
                   </button>
                 </h3>
                 <p>{e.data.summary || "暂无摘要，打开查看正文。"}</p>
+                <div className="knowledge-tags">
+                  {(e.data.tags || []).map((t: string) => (
+                    <span key={t}>#{t}</span>
+                  ))}
+                </div>
                 <small>
                   更新：{new Date(e.updated_at).toLocaleString("zh-CN")} · 来源{" "}
                   {e.data.sources.length} 项 ·{" "}
@@ -332,6 +413,34 @@ export function WorkContext({
                 </small>
               </div>
               <div className="row-actions">
+                <input
+                  className="context-select"
+                  type="checkbox"
+                  aria-label={`选择资料 ${e.data.title}`}
+                  checked={selected.includes(e.id)}
+                  onChange={(event) =>
+                    setSelected(
+                      event.target.checked
+                        ? [...selected, e.id]
+                        : selected.filter((id) => id !== e.id),
+                    )
+                  }
+                />
+                <button
+                  aria-label={`${e.data.favorite ? "取消收藏" : "收藏"} ${e.data.title}`}
+                  onClick={() =>
+                    void run(async () => {
+                      await window.localflow.call("save_entity", {
+                        kind: "context",
+                        id: e.id,
+                        revision: e.revision,
+                        data: { ...e.data, favorite: !e.data.favorite },
+                      });
+                    })
+                  }
+                >
+                  {e.data.favorite ? "★" : "☆"}
+                </button>
                 <button
                   aria-label={`编辑 ${e.data.title}`}
                   onClick={() => edit(e)}
@@ -614,6 +723,98 @@ export function WorkContext({
               </button>
             </div>
             <div className="editor-scroll">
+              <div className="field-grid">
+                <label>
+                  业务分类
+                  <select
+                    aria-label="资料业务分类"
+                    value={editor.data.folder_id || ""}
+                    onChange={(e) =>
+                      setEditor({
+                        ...editor,
+                        data: {
+                          ...editor.data,
+                          folder_id: e.target.value || null,
+                        },
+                      })
+                    }
+                  >
+                    <option value="">未分类</option>
+                    {folders(state).map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {folderName(state, c.id)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  资料类型
+                  <select
+                    aria-label="资料类型"
+                    value={editor.data.type}
+                    onChange={(e) =>
+                      setEditor({
+                        ...editor,
+                        data: { ...editor.data, type: e.target.value },
+                      })
+                    }
+                  >
+                    {Object.entries(knowledgeTypes).map(([v, n]) => (
+                      <option value={v} key={v}>
+                        {n}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              <label>
+                标签 · 逗号分隔
+                <input
+                  aria-label="资料标签"
+                  value={tagText}
+                  onChange={(e) => {
+                    setTagText(e.target.value);
+                    setEditor({
+                      ...editor,
+                      data: { ...editor.data, tags: splitTags(e.target.value) },
+                    });
+                  }}
+                />
+              </label>
+              <label className="check-row">
+                <input
+                  type="checkbox"
+                  aria-label="收藏资料"
+                  checked={editor.data.favorite}
+                  onChange={(e) =>
+                    setEditor({
+                      ...editor,
+                      data: { ...editor.data, favorite: e.target.checked },
+                    })
+                  }
+                />
+                收藏资料
+              </label>
+              {["snippet", "script"].includes(editor.data.type) && (
+                <label>
+                  代码语言
+                  <select
+                    aria-label="资料代码语言"
+                    value={editor.data.language}
+                    onChange={(e) =>
+                      setEditor({
+                        ...editor,
+                        data: { ...editor.data, language: e.target.value },
+                      })
+                    }
+                  >
+                    {languages.map((l) => (
+                      <option key={l}>{l}</option>
+                    ))}
+                  </select>
+                </label>
+              )}
+
               <label>
                 资料标题
                 <input
@@ -631,7 +832,7 @@ export function WorkContext({
               </label>
               <div className="field-grid">
                 <label>
-                  分类
+                  上下文用途
                   <select
                     aria-label="资料分类"
                     value={editor.data.category}
@@ -683,13 +884,32 @@ export function WorkContext({
                   }
                 />
               </label>
-              <RichEditor
-                label="公共资料正文"
-                value={editor.data.body}
-                onChange={(body) =>
-                  setEditor({ ...editor, data: { ...editor.data, body } })
-                }
-              />
+              {["snippet", "script"].includes(editor.data.type) ? (
+                <label>
+                  代码 / 脚本正文
+                  <textarea
+                    className="code-input"
+                    aria-label="公共资料正文"
+                    rows={16}
+                    spellCheck={false}
+                    value={editor.data.body}
+                    onChange={(e) =>
+                      setEditor({
+                        ...editor,
+                        data: { ...editor.data, body: e.target.value },
+                      })
+                    }
+                  />
+                </label>
+              ) : (
+                <RichEditor
+                  label="公共资料正文"
+                  value={editor.data.body}
+                  onChange={(body) =>
+                    setEditor({ ...editor, data: { ...editor.data, body } })
+                  }
+                />
+              )}
               <label>
                 来源 · 每行一个链接或文件位置
                 <textarea
@@ -790,7 +1010,49 @@ export function WorkContext({
                 </p>
               )}
               <p>{reading.data.summary}</p>
-              <Markdown text={reading.data.body} />
+              <p className="section-note">
+                {knowledgeTypes[reading.data.type || "document"]} ·{" "}
+                {folderName(state, reading.data.folder_id)} ·{" "}
+                {(reading.data.tags || [])
+                  .map((t: string) => "#" + t)
+                  .join(" ")}
+              </p>
+              {["snippet", "script"].includes(reading.data.type) ? (
+                <CodeBlock
+                  text={reading.data.body}
+                  language={reading.data.language}
+                />
+              ) : (
+                <Markdown text={reading.data.body} />
+              )}
+              {reading.version === reading.current_version ? (
+                <Attachments
+                  state={state}
+                  owner_type="context"
+                  owner_id={reading.id}
+                  refresh={refresh}
+                />
+              ) : (
+                <p className="section-note">
+                  历史版本仅回看正文，当前附件请打开最新版本查看。
+                </p>
+              )}
+              <h3>引用此资料的项目</h3>
+              {state.entities
+                .filter(
+                  (e) =>
+                    e.kind === "context_ref" &&
+                    e.data.context_id === reading.id,
+                )
+                .map((r) => (
+                  <p key={r.id}>
+                    {
+                      state.projects.find((p) => p.id === r.data.project_id)
+                        ?.name
+                    }{" "}
+                    · 固定 v{r.data.version}
+                  </p>
+                ))}
               <h3>来源</h3>
               {reading.data.sources.map((s: string, i: number) => (
                 <div className="attachment-row" key={i}>

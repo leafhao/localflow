@@ -94,6 +94,44 @@ test(
         parse(await call("query_contexts", { query: "共同依据" })).items[0].id,
         shared.id,
       );
+      const folder = parse(
+        await call("save_entity", {
+          kind: "knowledge_category",
+          data: { name: "MCP分类" },
+        }),
+      );
+      const organized = await call("bulk_contexts", {
+        changes: [
+          {
+            id: shared.id,
+            revision: 2,
+            patch: {
+              folder_id: folder.id,
+              tags: ["API"],
+              type: "script",
+              language: "python",
+              favorite: true,
+            },
+          },
+        ],
+      });
+      assert.ok(!organized.isError);
+      assert.equal(
+        parse(
+          await call("query_contexts", {
+            folder_id: folder.id,
+            tags: ["API"],
+            type: "script",
+            favorite: true,
+          }),
+        ).total,
+        1,
+      );
+      assert.equal(
+        parse(await call("get_context", { id: shared.id, project_id: p.id }))
+          .version,
+        1,
+      );
       const t = parse(
         await call("create_issue", { project_id: p.id, title: "接口任务" }),
       );
