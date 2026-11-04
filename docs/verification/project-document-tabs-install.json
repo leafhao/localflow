@@ -1,0 +1,44 @@
+{
+  "version": "0.7.3",
+  "installed": true,
+  "previousApp": "/Users/longfeihao/workspace/localflow/release/LocalFlow-before-project-tabs-0.7.3-1793758435973.app",
+  "businessDataUnchanged": true,
+  "remoteConfigUnchanged": true,
+  "before": {
+    "projects": {
+      "count": 4,
+      "sha256": "4951840f38df9e828a739f0e1c942006ac65bf7d7a37a5b1c9aeaecad7f7d2ec"
+    },
+    "issues": {
+      "count": 23,
+      "sha256": "4eb37dc3031087f8dd89098c6eaa10566c89c4931679e3dd765e760f48b234af"
+    },
+    "milestones": {
+      "count": 2,
+      "sha256": "9977e53d3a30014e97f5203d45aef6eb3a9ab303b13cf54f94b8e1c0d2a2b806"
+    },
+    "entities": {
+      "count": 225,
+      "sha256": "9056a6447639b94ddbf3227d7cae187d673e35f19be621f87bc675a9be6e04fb"
+    }
+  },
+  "after": {
+    "projects": {
+      "count": 4,
+      "sha256": "4951840f38df9e828a739f0e1c942006ac65bf7d7a37a5b1c9aeaecad7f7d2ec"
+    },
+    "issues": {
+      "count": 23,
+      "sha256": "4eb37dc3031087f8dd89098c6eaa10566c89c4931679e3dd765e760f48b234af"
+    },
+    "milestones": {
+      "count": 2,
+      "sha256": "9977e53d3a30014e97f5203d45aef6eb3a9ab303b13cf54f94b8e1c0d2a2b806"
+    },
+    "entities": {
+      "count": 225,
+      "sha256": "9056a6447639b94ddbf3227d7cae187d673e35f19be621f87bc675a9be6e04fb"
+    }
+  },
+  "dmgRebuilt": false
+}

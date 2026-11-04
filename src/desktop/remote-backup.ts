@@ -44,6 +44,7 @@ export type BackupConfig = z.infer<typeof configSchema>;
 type SecretStorage = {
   encrypt: (text: string) => Promise<Buffer>;
   decrypt: (value: Buffer) => Promise<string>;
+  isUnlocked?: (value: Buffer) => boolean;
 };
 type RecordEntry = {
   at: string;
@@ -134,16 +135,49 @@ export class RemoteBackup {
     });
     renameSync(temp, this.file);
   }
+  private credential() {
+    return this.disk.config.provider === "s3"
+      ? this.disk.s3Credentials
+      : this.disk.password;
+  }
+  private authorizationRequired() {
+    const value = this.credential();
+    return (
+      !!value &&
+      this.secrets.isUnlocked?.(Buffer.from(value, "base64")) === false
+    );
+  }
+  async unlock() {
+    if (this.busy) throw new Error("已有备份或连接测试正在执行");
+    this.busy = true;
+    try {
+      const value = this.credential();
+      if (value) {
+        try {
+          await this.secrets.decrypt(Buffer.from(value, "base64"));
+        } catch {
+          throw new Error(
+            "备份凭据未解锁，定时备份已暂停；可点击解锁重试，无需立即重新填写密钥",
+          );
+        }
+      }
+    } finally {
+      this.busy = false;
+    }
+    return this.state();
+  }
   state() {
     return {
       config: this.disk.config,
       hasPassword: !!this.disk.password,
       hasS3Credentials: !!this.disk.s3Credentials,
       busy: this.busy,
+      authorizationRequired: this.authorizationRequired(),
       records: this.disk.records,
-      nextDue: this.disk.config.enabled
-        ? new Date(this.nextDue()).toISOString()
-        : null,
+      nextDue:
+        this.disk.config.enabled && !this.authorizationRequired()
+          ? new Date(this.nextDue()).toISOString()
+          : null,
     };
   }
   private validate(c: BackupConfig) {
@@ -296,7 +330,13 @@ export class RemoteBackup {
       : 0;
   }
   async tick() {
-    if (!this.disk.config.enabled || this.busy || this.now() < this.nextDue())
+    // A timer must never call an OS API that can present a keychain prompt.
+    if (
+      !this.disk.config.enabled ||
+      this.busy ||
+      this.authorizationRequired() ||
+      this.now() < this.nextDue()
+    )
       return null;
     return this.run("backup");
   }
@@ -316,7 +356,9 @@ export class RemoteBackup {
           Buffer.from(this.disk.password, "base64"),
         );
     } catch {
-      throw new Error("无法解密 WebDAV 密码，请重新填写并保存");
+      throw new Error(
+        "WebDAV 密码未解锁或无法解密，请主动解锁重试；仍失败时重新填写并保存",
+      );
     }
     const headers: Record<string, string> = {};
     if (c.username || password)
@@ -396,7 +438,9 @@ export class RemoteBackup {
           ),
         );
     } catch {
-      throw new Error("无法解密 S3 凭据，请重新填写并保存");
+      throw new Error(
+        "S3 凭据未解锁或无法解密，请主动解锁重试；仍失败时重新填写并保存",
+      );
     }
     const client = new S3Client({
       endpoint: c.endpoint,

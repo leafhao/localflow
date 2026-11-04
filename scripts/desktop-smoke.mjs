@@ -157,7 +157,7 @@ try {
   await page
     .getByRole("dialog", { name: "任务详情" })
     .waitFor({ state: "hidden" });
-  await page.getByLabel("归档", { exact: true }).check();
+  await page.getByLabel("只看归档任务", { exact: true }).check();
   await page
     .getByRole("button", { name: "FLOW-6 评估跨设备同步方案", exact: true })
     .click();
@@ -166,7 +166,7 @@ try {
   await page
     .getByRole("dialog", { name: "任务详情" })
     .waitFor({ state: "hidden" });
-  await page.getByLabel("归档", { exact: true }).uncheck();
+  await page.getByLabel("只看归档任务", { exact: true }).uncheck();
   // Keep an editor open while the CLI writes, then verify visible conflict handling.
   await page
     .getByRole("button", {

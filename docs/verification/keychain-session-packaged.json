@@ -1,0 +1,14 @@
+{
+  "ok": true,
+  "mode": "packaged",
+  "checks": [
+    "到期旧密文启动后只显示待授权，无失败记录或网络备份",
+    "只有点击解锁才访问凭据；取消保留待解锁状态",
+    "解锁成功立即刷新，单独解锁不测试连接或上传",
+    "解锁结果只留内存，不回写明文凭据",
+    "重启清除会话授权，自动备份保持暂停"
+  ],
+  "errors": [],
+  "keychainBackend": "test double; no real keychain accessed",
+  "workspace": "temporary isolated workspace"
+}

@@ -1,0 +1,66 @@
+{
+  "installed": true,
+  "businessDataUnchanged": true,
+  "remoteConfigUnchanged": true,
+  "before": {
+    "projects": {
+      "count": 2,
+      "sha256": "25df28b2d44aa973cc754fedbeb62e52dceeb372bf67ac630a0244d99e65c6c8"
+    },
+    "issues": {
+      "count": 15,
+      "sha256": "1e8d2586dc35edee8b0ee1b9bccd0c00557930ef90d2bd05e5ab198bf9d42073"
+    },
+    "milestones": {
+      "count": 1,
+      "sha256": "1c484838fdceb0b9840203043c17b3a11d7f81edfb49fba5c2d7dc117beddf2c"
+    },
+    "entities": {
+      "count": 94,
+      "sha256": "03fd0e698331edd70980c8e42d91b1dd6ad47908846da2172057272e7c2f65df"
+    }
+  },
+  "after": {
+    "projects": {
+      "count": 2,
+      "sha256": "25df28b2d44aa973cc754fedbeb62e52dceeb372bf67ac630a0244d99e65c6c8"
+    },
+    "issues": {
+      "count": 15,
+      "sha256": "1e8d2586dc35edee8b0ee1b9bccd0c00557930ef90d2bd05e5ab198bf9d42073"
+    },
+    "milestones": {
+      "count": 1,
+      "sha256": "1c484838fdceb0b9840203043c17b3a11d7f81edfb49fba5c2d7dc117beddf2c"
+    },
+    "entities": {
+      "count": 94,
+      "sha256": "03fd0e698331edd70980c8e42d91b1dd6ad47908846da2172057272e7c2f65df"
+    }
+  },
+  "previousApp": "/Users/longfeihao/workspace/localflow/release/LocalFlow-before-keychain-0.7.1-1793172184265.app",
+  "version": "0.7.1",
+  "dmgRebuilt": false,
+  "afterRestart": {
+    "projects": {
+      "count": 2,
+      "sha256": "25df28b2d44aa973cc754fedbeb62e52dceeb372bf67ac630a0244d99e65c6c8"
+    },
+    "issues": {
+      "count": 15,
+      "sha256": "1e8d2586dc35edee8b0ee1b9bccd0c00557930ef90d2bd05e5ab198bf9d42073"
+    },
+    "milestones": {
+      "count": 1,
+      "sha256": "1c484838fdceb0b9840203043c17b3a11d7f81edfb49fba5c2d7dc117beddf2c"
+    },
+    "entities": {
+      "count": 94,
+      "sha256": "03fd0e698331edd70980c8e42d91b1dd6ad47908846da2172057272e7c2f65df"
+    }
+  },
+  "businessDataUnchangedAfterRestart": true,
+  "oldProcess": 35410,
+  "newProcess": 57678,
+  "requiredForceQuit": true
+}

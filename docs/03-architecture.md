@@ -76,9 +76,11 @@ MCP 工具支持项目/任务/里程碑/实体 CRUD、评论、分页读取、�
 
 ## 可选远程备份（0.6.1）
 
-renderer经remote_backup_state/save/run/test白名单调用主进程RemoteBackup。归档始终由统一Store.bundle生成；WebDAV通过Node fetch，S3通过内置AWS SDK v3和显式凭据/SigV4上传及有界下载，再校验SHA256。S3支持自定义Endpoint/Region、Bucket/前缀和两种URL风格，禁止账户默认发现和Region重定向，不执行任何外部命令。使用WHEN_REQUIRED校验配置兼容第三方端点，但不削弱最终完整回读校验。
+renderer经remote_backup_state/save/run/test/unlock白名单调用主进程RemoteBackup。归档始终由统一Store.bundle生成；WebDAV通过Node fetch，S3通过内置AWS SDK v3和显式凭据/SigV4上传及有界下载，再校验SHA256。S3支持自定义Endpoint/Region、Bucket/前缀和两种URL风格，禁止账户默认发现和Region重定向，不执行任何外部命令。使用WHEN_REQUIRED校验配置兼容第三方端点，但不削弱最终完整回读校验。
 
 remote-backup.json独立于业务导出，WebDAV密码和S3凭据分别safeStorage异步加密；界面只取hasPassword/hasS3Credentials。原子写入、进程内互斥、持久化状态、到期调度、失败每小时重试沿用现有机制。旧rclone配置仅迁移为停用S3，不能自动上传；无凭据不启动S3定时。生产端点HTTPS，隔离测试可用回环HTTP，renderer继续禁止外网。
+
+0.7.1 增加 SessionSecrets：按密文字节标识缓存最多4条解密结果，只存在主进程内存，不进入state/备份/配置；加密成功后缓存当前值。RemoteBackup.tick 在isUnlocked为false时直接返回，不触发safeStorage或生成失败记录；state公开authorizationRequired并暂停nextDue。remote_backup_unlock是显式用户动作，互斥读取当前提供商凭据，无网络副作用。主动run/test也可解锁；退出销毁缓存，重启旧凭据待授权。解锁取消不自动重试。
 
 默认关闭，不增加服务器或常驻服务；完全退出后暂停。不提供多用户、跨设备合并、远端自动清理或自动恢复。控制台下载归档后复用原有恢复流程。
 
@@ -94,3 +96,8 @@ query_contexts支持分类及后代、类型、全部标签匹配、收藏、项
 拖放通过preload.importFiles调用webUtils.getPathForFile获取真实File路径，经独立attachment_files通道验证调用来源；renderer普通call不接受任意导入路径。多选逐项反馈成功和错误；剪贴板图片使用当前Electron异步Clipboard接口读取、原生解码并保存PNG。renderer仍无Node/任意文件系统权限。highlight.js仅加载core和常用语言，在本机转义/高亮文本，不能执行代码。
 
 实现与验证范围见[资料库与附件方案](18-knowledge-and-attachments.md)。已有MCP长连接需重连刷新新增工具/参数；CLI和桌面使用同一Store，客户端配置不自动修改。
+
+
+### 项目内文档导航（0.7.3）
+
+App 的 project_documents 页面与任务页共享项目标题、设置及项目导航。Advanced 的 embeddedDocuments 模式复用既有编辑/删除/草稿流程，ProjectDocuments 的 scoped 模式隐藏跨项目筛选并限定当前项目。切换项目时以项目ID重新挂载文档界面，避免搜索和阅读器沿用旧项目；项目内任务/文档切换不修改任务筛选。全局 documents 入口独立从 all 开始，保留跨项目搜索与归属修改。无 Store、MCP、CLI 或数据结构变化。

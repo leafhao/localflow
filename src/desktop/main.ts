@@ -23,6 +23,7 @@ import {
 } from "node:fs";
 import { canOpenAttachment, attachmentName } from "../core/attachment-files";
 import { RemoteBackup } from "./remote-backup";
+import { SessionSecrets } from "./session-secrets";
 import { Store, defaultDataDir } from "../core/store";
 import { operations, type Operation } from "../core/model";
 
@@ -79,7 +80,7 @@ if (!app.requestSingleInstanceLock()) {
         remoteBackup = new RemoteBackup(
           store.dataDir,
           (path) => store.bundle(path),
-          {
+          new SessionSecrets({
             encrypt: async (text) => {
               if (!(await safeStorage.isAsyncEncryptionAvailable()))
                 throw new Error("钥匙串不可用");
@@ -87,7 +88,7 @@ if (!app.requestSingleInstanceLock()) {
             },
             decrypt: async (value) =>
               (await safeStorage.decryptStringAsync(value)).result,
-          },
+          }),
         );
       } catch {
         /* 配置损坏不阻断离线项目管理，在备份页给出错误 */
@@ -148,6 +149,8 @@ if (!app.requestSingleInstanceLock()) {
               return remoteBackup.state();
             if (operation === "remote_backup_save")
               return remoteBackup.save(input);
+            if (operation === "remote_backup_unlock")
+              return remoteBackup.unlock();
             if (operation === "remote_backup_run")
               return remoteBackup.run("backup");
             if (operation === "remote_backup_test")

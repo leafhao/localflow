@@ -5,6 +5,7 @@ type BackupStatus = {
   hasPassword: boolean;
   hasS3Credentials: boolean;
   busy: boolean;
+  authorizationRequired: boolean;
   nextDue: string | null;
   records: {
     at: string;
@@ -33,6 +34,7 @@ export function RemoteBackupSettings() {
       "remote_backup_state",
     )) as BackupStatus;
     setStatus(s);
+    window.dispatchEvent(new Event("localflow-backup-updated"));
     return s;
   };
   useEffect(() => {
@@ -64,7 +66,10 @@ export function RemoteBackupSettings() {
   };
   const act = async (
     operation:
-      "remote_backup_save" | "remote_backup_test" | "remote_backup_run",
+      | "remote_backup_save"
+      | "remote_backup_test"
+      | "remote_backup_run"
+      | "remote_backup_unlock",
   ) => {
     setBusy(true);
     setError("");
@@ -87,6 +92,9 @@ export function RemoteBackupSettings() {
         setClearPassword(false);
         setDirty(false);
         setNotice("备份配置已保存");
+      } else if (operation === "remote_backup_unlock") {
+        await window.localflow.call(operation);
+        setNotice("备份凭据已解锁，本次运行可自动备份；未进行网络测试或上传。");
       } else {
         const r = await window.localflow.call(operation);
         if (r.ok) setNotice(r.message);
@@ -366,6 +374,18 @@ export function RemoteBackupSettings() {
               </div>
             )}
           </fieldset>
+          {status?.authorizationRequired && (
+            <div className="banner" role="status">
+              备份凭据待解锁。为避免后台弹出系统密码框，定时备份已暂停；仅在你主动解锁时请求授权，重启
+              App 后需再解锁一次。
+              <button
+                disabled={working || dirty}
+                onClick={() => void act("remote_backup_unlock")}
+              >
+                解锁备份凭据
+              </button>
+            </div>
+          )}
           <div className="row-actions">
             <button
               disabled={working || !dirty}
@@ -393,7 +413,7 @@ export function RemoteBackupSettings() {
           )}
           <p className="section-note">
             定时备份在 App 进程运行时执行；完全退出 App
-            后暂停。失败保留本地文件，一小时后重试。远端不自动清理，归档本身未额外加密。恢复时先下载
+            后暂停。凭据待解锁时暂停且不自动弹窗；网络失败保留本地文件，一小时后重试。远端不自动清理，归档本身未额外加密。恢复时先下载
             .localflow，再使用下方“从备份恢复”。
           </p>
           {status?.nextDue && (
@@ -435,21 +455,31 @@ export function RemoteBackupWarning({ onOpen }: { onOpen: () => void }) {
           "remote_backup_state",
         )) as BackupStatus;
         const latest = s.records.find((r) => r.kind === "backup");
-        if (!disposed) setMessage(latest && !latest.ok ? latest.message : "");
+        if (!disposed)
+          setMessage(
+            s.config.enabled && s.authorizationRequired
+              ? "备份凭据待解锁，定时备份已暂停；请主动解锁后恢复，后台不会请求系统密码。"
+              : latest && !latest.ok
+                ? latest.message
+                : "",
+          );
       } catch {
         /* 配置错误在备份页面显示 */
       }
     };
     void refresh();
-    const timer = setInterval(() => void refresh(), 30000);
+    const updated = () => void refresh();
+    window.addEventListener("localflow-backup-updated", updated);
+    const timer = setInterval(updated, 30000);
     return () => {
       disposed = true;
+      window.removeEventListener("localflow-backup-updated", updated);
       clearInterval(timer);
     };
   }, []);
   return message ? (
     <div className="banner error" role="alert">
-      远程备份未成功，本地数据保留。{message}{" "}
+      远程备份需要处理，本地数据保留。{message}{" "}
       <button onClick={onOpen}>查看备份</button>
     </div>
   ) : null;

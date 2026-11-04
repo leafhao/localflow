@@ -1,0 +1,45 @@
+{
+  "version": "0.7.2",
+  "installed": true,
+  "previousApp": "/Users/longfeihao/workspace/localflow/release/LocalFlow-before-archive-0.7.2-1793581496705.app",
+  "businessDataUnchanged": true,
+  "remoteConfigUnchanged": true,
+  "scheduledRemoteBackupEnabled": false,
+  "before": {
+    "projects": {
+      "count": 4,
+      "sha256": "eb513d5c3b1e1d0f0b775df565daa2fd5d9e96055fc3b917c98ed4d68e6ae665"
+    },
+    "issues": {
+      "count": 20,
+      "sha256": "2fb53a82e12e9a9584607122c6088058a31d22cefa483ebdcbe623e32887944d"
+    },
+    "milestones": {
+      "count": 1,
+      "sha256": "1c484838fdceb0b9840203043c17b3a11d7f81edfb49fba5c2d7dc117beddf2c"
+    },
+    "entities": {
+      "count": 172,
+      "sha256": "e9218678e8be738d30fdf4c81dcf8cae830f66be9c942df01124994b2d56d7df"
+    }
+  },
+  "after": {
+    "projects": {
+      "count": 4,
+      "sha256": "eb513d5c3b1e1d0f0b775df565daa2fd5d9e96055fc3b917c98ed4d68e6ae665"
+    },
+    "issues": {
+      "count": 20,
+      "sha256": "2fb53a82e12e9a9584607122c6088058a31d22cefa483ebdcbe623e32887944d"
+    },
+    "milestones": {
+      "count": 1,
+      "sha256": "1c484838fdceb0b9840203043c17b3a11d7f81edfb49fba5c2d7dc117beddf2c"
+    },
+    "entities": {
+      "count": 172,
+      "sha256": "e9218678e8be738d30fdf4c81dcf8cae830f66be9c942df01124994b2d56d7df"
+    }
+  },
+  "dmgRebuilt": false
+}

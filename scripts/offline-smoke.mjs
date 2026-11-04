@@ -279,6 +279,7 @@ try {
     .waitFor();
   assert.equal(await page.evaluate(() => window.unsafe), undefined);
   await saveEntity();
+  await page.getByRole("button", { name: "离线说明", exact: true }).click();
   await app.evaluate(({ dialog }, file) => {
     dialog.showOpenDialog = async () => ({
       canceled: false,
@@ -298,6 +299,7 @@ try {
   checks.push("Markdown table safe rendering and local image attachment");
   await page.keyboard.press("Escape");
   await page.locator(".image-preview").waitFor({ state: "hidden" });
+  await page.getByRole("dialog", { name: "文档：离线说明", exact: true }).getByRole("button", { name: "关闭", exact: true }).click();
   await nav("项目组合");
   await page
     .getByRole("button", { name: "＋ 新建项目组合", exact: true })
@@ -442,6 +444,7 @@ try {
     .getByRole("button", { name: "项目文档", exact: true })
     .click();
   await page.getByRole("heading", { name: "离线说明", exact: true }).waitFor();
+  await page.getByRole("button", { name: "离线说明", exact: true }).click();
   await page.getByText("sample.png", { exact: false }).waitFor();
   checks.push("entities and attachment references survive restart");
   assert.deepEqual(errors, []);

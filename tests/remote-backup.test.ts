@@ -1,3 +1,4 @@
+import { SessionSecrets } from "../src/desktop/session-secrets";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
@@ -307,6 +308,74 @@ test("本地仅保留20个自有归档和20条记录，用户文件不删除", a
     assert.equal(readdirSync(folder).length, 21);
     assert.equal(f.backup.state().records.length, 20);
     assert.equal(f.files.size, 23);
+  } finally {
+    await f.close();
+  }
+});
+
+test("待解锁时多次后台检查不访问钥匙串，显式取消不重试；解锁后复用并保留退避", async () => {
+  const f = await fixture();
+  try {
+    await f.backup.save({
+      config: { ...f.config, enabled: true },
+      password: "session-only-password",
+    });
+    let calls = 0,
+      denied = true;
+    const session = new SessionSecrets({
+      ...secrets,
+      decrypt: async (value) => {
+        calls++;
+        if (denied) throw new Error("OS_DENIED_SECRET_DETAIL");
+        return secrets.decrypt(value);
+      },
+    });
+    let now = Date.now();
+    const backup = new RemoteBackup(f.dir, (p) => f.store.bundle(p), session, {
+      allowLoopbackHTTP: true,
+      now: () => now,
+    });
+    assert.equal(backup.state().authorizationRequired, true);
+    assert.equal(backup.state().nextDue, null);
+    for (let i = 0; i < 3; i++) assert.equal(await backup.tick(), null);
+    assert.equal(calls, 0);
+    assert.equal(f.requests.length, 0);
+    await assert.rejects(backup.unlock(), /未解锁/);
+    assert.equal(backup.state().busy, false);
+    now += 48 * 3600000;
+    assert.equal(await backup.tick(), null);
+    assert.equal(calls, 1);
+    denied = false;
+    const unlocked = await backup.unlock();
+    assert.equal(unlocked.authorizationRequired, false);
+    assert.equal(unlocked.busy, false);
+    assert.equal(
+      f.requests.length,
+      0,
+      "unlock alone never sends network requests",
+    );
+    assert.equal((await backup.tick())!.ok, true);
+    assert.equal((await backup.run("test")).ok, true);
+    assert.equal(calls, 2, "PUT, GET and DELETE reuse the current session");
+    assert.equal(
+      JSON.stringify(backup.state()).includes("session-only-password"),
+      false,
+    );
+    assert.equal(JSON.stringify(backup.state()).includes("OS_DENIED"), false);
+    const restarted = new RemoteBackup(
+      f.dir,
+      (p) => f.store.bundle(p),
+      new SessionSecrets(secrets),
+      { allowLoopbackHTTP: true, now: () => now + 48 * 3600000 },
+    );
+    assert.equal(restarted.state().authorizationRequired, true);
+    assert.equal(await restarted.tick(), null);
+    await backup.save({
+      config: { ...f.config, enabled: true },
+      clearPassword: true,
+    });
+    assert.equal(backup.state().hasPassword, false);
+    assert.equal(backup.state().authorizationRequired, false);
   } finally {
     await f.close();
   }

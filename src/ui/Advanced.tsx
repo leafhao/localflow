@@ -1,5 +1,6 @@
 import { ModalBoundary } from "./ModalBoundary";
 import { RemoteBackupSettings } from "./RemoteBackupSettings";
+import { ProjectDocuments } from "./ProjectDocuments";
 import { appVersion } from "../core/version";
 import { useEffect, useState } from "react";
 import { secondsFor, duration } from "./TimeTracker";
@@ -15,7 +16,7 @@ import {
   type Operation,
   type Settings,
 } from "../core/model";
-import { Attachments, RichEditor, Markdown } from "./RichContent";
+import { RichEditor, Markdown } from "./RichContent";
 export const screens: Record<string, string> = {
   work_context: "工作上下文",
   agent_memory: "Agent 与记忆",
@@ -48,13 +49,25 @@ export function Advanced({
   refresh,
   onIssue,
   onApplyView,
+  projectId,
+  embeddedDocuments = false,
 }: {
   screen: string;
   state: State;
   refresh: () => Promise<void>;
   onIssue: (i: Issue) => void;
   onApplyView: (e: Entity) => void;
+  projectId: string;
+  embeddedDocuments?: boolean;
 }) {
+  const [documentProject, setDocumentProject] = useState(projectId);
+  useEffect(() => {
+    if (
+      !["all", "workspace"].includes(documentProject) &&
+      !state.projects.some((p) => p.id === documentProject)
+    )
+      setDocumentProject("all");
+  }, [state.projects, documentProject]);
   const [editing, setEditing] = useState<{
       kind: EntityKind;
       entity?: Entity;
@@ -139,7 +152,13 @@ export function Advanced({
         end_date: day(),
         archived: false,
       },
-      document: { title: "", project_id: p || null, body: "" },
+      document: {
+        title: "",
+        project_id: ["all", "workspace"].includes(documentProject)
+          ? null
+          : documentProject,
+        body: "",
+      },
       member: { name: "", color: "#8580f9" },
       initiative: {
         name: "",
@@ -287,8 +306,8 @@ export function Advanced({
       ...items("member").map((e) => [e.id, e.data.name] as [string, string]),
     ];
   return (
-    <section className="advanced-page">
-      <div className="section-heading">
+    <section className={`advanced-page ${embeddedDocuments ? "project-document-page" : ""}`}>
+      {!embeddedDocuments && <div className="section-heading">
         <div>
           <div className="eyebrow">LOCAL WORKSPACE</div>
           <h1>{screens[screen]}</h1>
@@ -312,7 +331,7 @@ export function Advanced({
             全部标为已读
           </button>
         )}
-      </div>
+      </div>}
       {recoveredDraft && !editing && (
         <div className="banner">
           有一份未保存的记录草稿。
@@ -468,23 +487,16 @@ export function Advanced({
         </>
       )}
       {screen === "documents" && (
-        <>
-          {section("文档", "document")}
-          {items("document").map((e) =>
-            entityCard(
-              e,
-              <>
-                <Markdown text={e.data.body} />
-                <Attachments
-                  state={state}
-                  owner_type="document"
-                  owner_id={e.id}
-                  refresh={refresh}
-                />
-              </>,
-            ),
-          )}
-        </>
+        <ProjectDocuments
+          scoped={embeddedDocuments}
+          state={state}
+          projectId={documentProject}
+          onProject={setDocumentProject}
+          onNew={() => open("document")}
+          onEdit={(e) => open("document", e)}
+          onDelete={remove}
+          refresh={refresh}
+        />
       )}
       {screen === "analytics" && <Analytics state={state} />}
       {screen === "inbox" && (
@@ -827,7 +839,12 @@ export function Advanced({
                 "project_id",
                 ["cycle", "project_update"].includes(editing.kind)
                   ? projectOpts.slice(1)
-                  : projectOpts,
+                  : editing.kind === "document"
+                    ? [
+                        ["", "工作区文档（未关联项目）"],
+                        ...projectOpts.slice(1),
+                      ]
+                    : projectOpts,
               )}
             {["cycle", "initiative"].includes(editing.kind) && (
               <div className="field-grid">

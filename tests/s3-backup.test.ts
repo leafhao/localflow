@@ -1,3 +1,4 @@
+import { SessionSecrets } from "../src/desktop/session-secrets";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
@@ -412,6 +413,52 @@ test("按密钥绑定客户端覆盖最终User-Agent，默认401改为Rclone后�
         config: { ...f.config, s3ClientApplication: "custom", s3UserAgent: "" },
       }),
       /请填写/,
+    );
+  } finally {
+    await f.close();
+  }
+});
+
+test("S3旧密文兼容，后台不授权，主动测试仅解密一次且新密钥保存后可直接定时备份", async () => {
+  const f = await fixture();
+  try {
+    await f.backup.save({
+      config: { ...f.config, enabled: true },
+      accessKeyId,
+      secretAccessKey,
+    });
+    let calls = 0;
+    const session = new SessionSecrets({
+      ...secrets,
+      decrypt: async (value) => {
+        calls++;
+        return secrets.decrypt(value);
+      },
+    });
+    const backup = new RemoteBackup(
+      f.store.dataDir,
+      (p) => f.store.bundle(p),
+      session,
+      { allowLoopbackHTTP: true },
+    );
+    assert.equal(await backup.tick(), null);
+    assert.equal(calls, 0);
+    assert.equal(f.requests.length, 0);
+    assert.equal((await backup.run("test")).ok, true);
+    assert.equal(calls, 1);
+    assert.equal(backup.state().authorizationRequired, false);
+    assert.equal((await backup.tick())!.ok, true);
+    assert.equal(calls, 1);
+    await backup.save({
+      config: { ...f.config, enabled: true, prefix: "new-target" },
+      accessKeyId,
+      secretAccessKey,
+    });
+    assert.equal(backup.state().authorizationRequired, false);
+    assert.equal(calls, 1);
+    assert.equal(
+      JSON.stringify(backup.state()).includes(secretAccessKey),
+      false,
     );
   } finally {
     await f.close();

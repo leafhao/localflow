@@ -2470,3 +2470,113 @@ select:disabled {
   padding: 8px 12px;
   margin-block: 8px;
 }
+
+.document-toolbar {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.document-toolbar label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 200px;
+  max-width: 100%;
+}
+.document-search {
+  flex: 1;
+}
+.document-toolbar input,
+.document-toolbar select {
+  width: 100%;
+}
+.document-group {
+  margin-block: 25px;
+}
+.document-group > h2 {
+  overflow-wrap: anywhere;
+}
+.document-group > h2 span {
+  font-size: 12px;
+  margin-left: 10px;
+}
+.document-card {
+  position: relative;
+}
+.document-title {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  font: inherit;
+  color: var(--c-c8bdf9);
+  overflow-wrap: anywhere;
+}
+.document-title::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 9px;
+}
+.document-title:hover {
+  text-decoration: underline;
+}
+.document-title:focus-visible::after {
+  outline: 2px solid var(--c-c8bdf9);
+  outline-offset: 2px;
+}
+.document-card .row-actions {
+  position: relative;
+  z-index: 1;
+}
+.document-card .document-excerpt {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  color: var(--c-75819a);
+}
+.document-reader {
+  width: 1000px;
+}
+.document-reader > .modal-heading,
+.document-reader > .modal-footer {
+  flex: 0 0 auto;
+}
+.document-reader > .editor-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.document-reader .modal-heading > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.document-reader .modal-heading h2 {
+  margin-block: 8px;
+}
+.document-card .eyebrow {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 1100px) {
+  .document-card {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .document-card > div:first-child {
+    flex-basis: 100%;
+  }
+}
+
+/* Project-local task/document navigation shares the project header. */
+.project-sections {
+  display: flex;
+  gap: 8px;
+  margin: 0 24px 16px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--c-282a33);
+}
+.project-sections button { display: flex; align-items: center; gap: 8px; }
+.project-sections button[aria-current="page"] { color: var(--c-d0caff); border-color: var(--c-8580f9); background: var(--c-282735); }
+.project-document-page { padding: 0 24px 24px; }

@@ -6,6 +6,7 @@ const allowed = new Set<string>([
   "remote_backup_save",
   "remote_backup_run",
   "remote_backup_test",
+  "remote_backup_unlock",
   "appearance",
   "backup",
   "export",

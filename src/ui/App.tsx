@@ -60,6 +60,7 @@ declare global {
           | "remote_backup_save"
           | "remote_backup_run"
           | "remote_backup_test"
+          | "remote_backup_unlock"
           | "test_notification"
           | "notification_settings"
           | "reveal_app"
@@ -267,10 +268,16 @@ export function App() {
     if (
       state &&
       projectId !== "all" &&
-      !state.projects.some((p) => p.id === projectId)
-    )
+      !state.projects.some((p) => p.id === projectId && (showArchivedProjects || !p.archived))
+    ) {
       setProjectId("all");
-  }, [state, projectId]);
+      if (screen === "project_documents") setScreen("tasks");
+      setFilters(filterSchema.parse({}));
+      setStatus("all");
+      setSearch("");
+      setArchived(false);
+    }
+  }, [state, projectId, showArchivedProjects]);
   useEffect(() => {
     setSelected([]);
   }, [projectId, status, search, archived, filters]);
@@ -280,6 +287,20 @@ export function App() {
     setSearch("");
     setArchived(false);
   };
+  const navigateProject = (id: string) => {
+    resetFilters();
+    setNotice("");
+    if (state?.projects.find((p) => p.id === id)?.archived)
+      setShowArchivedProjects(true);
+    setProjectId(id);
+    setScreen(screen === "project_documents" && id !== "all" ? "project_documents" : "tasks");
+  };
+  const visibleProjects = useMemo(
+    () => (state?.projects || []).filter((p) => showArchivedProjects || !p.archived),
+    [state?.projects, showArchivedProjects],
+  );
+  const visibleProjectIds = useMemo(() => new Set(visibleProjects.map((p) => p.id)), [visibleProjects]);
+  const inProjectScope = (id: string) => projectId === "all" ? visibleProjectIds.has(id) : id === projectId;
   const project = state?.projects.find((p) => p.id === projectId);
   const activeMilestone = state?.milestones.find(
     (m) => m.id === filters.milestone_id,
@@ -299,7 +320,7 @@ export function App() {
   };
   const tasks = useMemo(() => {
     const result = (state?.issues || []).filter((t) =>
-      matches(
+      (projectId !== "all" || visibleProjectIds.has(t.project_id)) && matches(
         t,
         { ...filters, project_id: projectId, status, query: search, archived },
         localDay(),
@@ -317,7 +338,7 @@ export function App() {
               : a.priority - b.priority ||
                 b.updated_at.localeCompare(a.updated_at);
     return result.sort(compare);
-  }, [state, projectId, status, search, archived, filters, sort]);
+  }, [state, projectId, status, search, archived, filters, sort, visibleProjectIds]);
   const groupKey = (t: Issue) =>
     group === "project"
       ? t.project_id
@@ -332,7 +353,7 @@ export function App() {
     group === "status"
       ? statuses
       : group === "project"
-        ? state?.projects.map((p) => p.id) || []
+        ? visibleProjects.filter((p) => inProjectScope(p.id)).map((p) => p.id)
         : group === "priority"
           ? ["0", "1", "2", "3"]
           : group === "assignee"
@@ -358,13 +379,13 @@ export function App() {
       (i) =>
         !i.deleted_at &&
         !i.archived &&
-        (projectId === "all" || i.project_id === projectId),
+        inProjectScope(i.project_id),
     ) || [];
   const scopeTotal = (state?.issues || []).filter(
     (i) =>
       !i.deleted_at &&
       i.archived === archived &&
-      (projectId === "all" || i.project_id === projectId),
+      inProjectScope(i.project_id),
   ).length;
   const blocked = (task: Issue) =>
     task.blocked_by.filter((id) => {
@@ -387,6 +408,10 @@ export function App() {
   const openTask = (task: Issue, restoreDraft = true) => {
     const { id, key, revision, created_at, updated_at, ...draft } = task;
     setScreen("tasks");
+    if (task.project_id !== projectId) resetFilters();
+    if (state?.projects.find((p) => p.id === task.project_id)?.archived)
+      setShowArchivedProjects(true);
+    setArchived(task.archived);
     setProjectId(task.project_id);
     if (!restoreDraft) removeTaskDraft(task.id);
     const recovered = restoreDraft ? taskDrafts()[task.id] : null;
@@ -482,6 +507,8 @@ export function App() {
     });
   const applyView = (entity: any) => {
     const f = filterSchema.parse(entity.data.filters);
+    if (state?.projects.find((p) => p.id === f.project_id)?.archived)
+      setShowArchivedProjects(true);
     setScreen("tasks");
     setFilters(f);
     setProjectId(f.project_id);
@@ -572,16 +599,13 @@ export function App() {
         <div className="nav-label">工作区</div>
         <button
           className={`nav-item ${screen === "tasks" && projectId === "all" ? "selected" : ""}`}
-          onClick={() => {
-            setScreen("tasks");
-            setProjectId("all");
-          }}
+          onClick={() => navigateProject("all")}
         >
           <span className="nav-symbol">▦</span>所有项目
           <span className="count" title="未完成任务数">
             {
               state.issues.filter(
-                (i) => !i.deleted_at && !i.archived && !isClosed(i),
+                (i) => visibleProjectIds.has(i.project_id) && !i.deleted_at && !i.archived && !isClosed(i),
               ).length
             }
           </span>
@@ -615,19 +639,16 @@ export function App() {
             ＋
           </button>
         </div>
-        {state.projects
-          .filter((p) => showArchivedProjects || !p.archived)
+        {visibleProjects
           .map((p) => (
             <button
               key={p.id}
               className={`nav-item ${projectId === p.id ? "selected" : ""}`}
-              onClick={() => {
-                setScreen("tasks");
-                setProjectId(p.id);
-              }}
+              onClick={() => navigateProject(p.id)}
             >
               <span className="project-dot" style={{ background: p.color }} />
               {p.name}
+              {p.archived && <small>已归档</small>}
               <span className="count" title="未完成任务数">
                 {
                   state.issues.filter(
@@ -742,7 +763,7 @@ export function App() {
       <main className="workspace">
         <header>
           <div className="breadcrumb">
-            工作区 <span>/</span> {project?.name || "所有项目"}
+            工作区 <span>/</span> {screen === "documents" ? "项目文档" : project?.name || "所有项目"}{screen === "project_documents" && <> <span>/</span> 文档</>}
           </div>
           <div className="header-right">
             <ThemePicker />
@@ -787,9 +808,10 @@ export function App() {
             projectId={projectId}
             onProject={setProjectId}
           />
-        ) : screen !== "tasks" ? (
+        ) : screen !== "tasks" && screen !== "project_documents" ? (
           <Advanced
             key={screen}
+            projectId={screen === "documents" ? "all" : projectId}
             screen={screen}
             state={state}
             refresh={refresh}
@@ -830,7 +852,33 @@ export function App() {
                 </button>
               )}
             </section>
+            {project?.archived && <div className="banner" role="status">
+              该项目已归档，任务和资料仍保留。可在“项目设置”中取消项目归档。
+            </div>}
+            {project && (
+              <nav className="project-sections" aria-label="项目内容">
+                <button aria-current={screen === "tasks" ? "page" : undefined} onClick={() => setScreen("tasks")}>任务</button>
+                <button aria-current={screen === "project_documents" ? "page" : undefined} onClick={() => setScreen("project_documents")}>
+                  文档 <span className="count">{state.entities.filter((e) => e.kind === "document" && e.data.project_id === project.id).length}</span>
+                </button>
+              </nav>
+            )}
+            {screen === "project_documents" && project ? (
+              <Advanced
+                key={`project-documents:${project.id}`}
+                projectId={project.id}
+                embeddedDocuments
+                screen="documents"
+                state={state}
+                refresh={refresh}
+                onIssue={openTask}
+                onApplyView={applyView}
+              />
+            ) : <>
             <div className="project-context-entry">
+              {!project && <button onClick={() => setScreen("documents")}>
+                全部项目文档 →
+              </button>}
               <button onClick={() => setScreen("work_context")}>
                 {project ? "项目引用与工作上下文" : "公共工作上下文"} →
               </button>
@@ -932,10 +980,14 @@ export function App() {
                     checked={archived}
                     onChange={(e) => setArchived(e.target.checked)}
                   />
-                  归档
+                  只看归档任务
                 </label>
               </div>
             </div>
+            {archived && <div className="banner" role="status">
+              当前只显示已归档的任务，普通任务已隐藏；这不会归档项目。
+              <button onClick={() => setArchived(false)}>返回普通任务</button>
+            </div>}
             {state.backupWarning && (
               <div className="banner error">{state.backupWarning}</div>
             )}
@@ -994,6 +1046,7 @@ export function App() {
                       .map((w) => w.id)
                   : [];
                 const current =
+                  !archived &&
                   status === nextStatus &&
                   filters.due === due &&
                   JSON.stringify(filters.exclude_statuses) ===
@@ -1019,7 +1072,7 @@ export function App() {
               })}
               <span className="result-count" role="status">
                 显示 {tasks.length} / {scopeTotal} 项
-                {archived ? "（归档）" : ""}
+                {archived ? "（仅归档任务）" : ""}
               </span>
             </div>
             {activeMilestone && view !== "milestones" && (
@@ -1292,7 +1345,7 @@ export function App() {
                     {state.milestones
                       .filter(
                         (m) =>
-                          projectId === "all" || m.project_id === projectId,
+                          inProjectScope(m.project_id),
                       )
                       .map((m) => (
                         <option key={m.id} value={m.id}>
@@ -1615,7 +1668,7 @@ export function App() {
                 </div>
                 {state.milestones
                   .filter(
-                    (m) => projectId === "all" || m.project_id === projectId,
+                    (m) => inProjectScope(m.project_id),
                   )
                   .map((m) => {
                     const items = state.issues.filter(
@@ -1703,7 +1756,7 @@ export function App() {
                     );
                   })}
                 {!state.milestones.some(
-                  (m) => projectId === "all" || m.project_id === projectId,
+                  (m) => inProjectScope(m.project_id),
                 ) && (
                   <div className="empty compact">
                     用里程碑为一组任务设定交付目标。
@@ -1713,10 +1766,11 @@ export function App() {
             )}
             <footer>
               <span>
-                {tasks.length} 个任务 · {archived ? "归档" : "活跃"}视图
+                {tasks.length} 个任务 · {archived ? "仅归档任务" : "普通任务"}视图
               </span>
               <span>本地持久化 · 无云端同步</span>
             </footer>
+            </>}
           </>
         )}
       </main>
@@ -1734,7 +1788,10 @@ export function App() {
                 );
                 // 等新项目进入当前快照后再选中，避免被失效项目兜底切回全部。
                 await refresh();
-                setProjectId(result.id);
+                if (result.archived && !showArchivedProjects) {
+                  navigateProject("all");
+                  setNotice(`项目「${result.name}」已归档；勾选左侧“显示归档项目”可查看或恢复。`);
+                } else navigateProject(result.id);
                 setProjectForm(null);
               });
             }}
@@ -2968,8 +3025,7 @@ export function App() {
                 <button
                   key={p.id}
                   onClick={() => {
-                    setProjectId(p.id);
-                    setScreen("tasks");
+                    navigateProject(p.id);
                     setPalette(false);
                   }}
                 >
