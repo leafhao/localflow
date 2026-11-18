@@ -10,9 +10,12 @@ python3 ~/.codex/skills/localflow/scripts/localflow.py context LFH-51
 python3 ~/.codex/skills/localflow/scripts/localflow.py entity 文档UUID
 python3 ~/.codex/skills/localflow/scripts/localflow.py call query_issues --input /绝对路径/query.json
 python3 ~/.codex/skills/localflow/scripts/localflow.py call update_issue --input /绝对路径/update.json
+python3 ~/.codex/skills/localflow/scripts/localflow.py attach --file /绝对路径/result.xlsx --owner-type issue --owner-id LFH-51
 ```
 
 `--input -` 从 stdin 读取 JSON 对象；未提供 input 时为 `{}`。JSON 文件通过文件工具生成，避免 shell 对引号、反引号和 `$()` 的解释。结果 stdout 为 JSON，失败非零退出、stderr 为错误。不要自动安装依赖、构建 App 或修改客户端配置来完成普通任务管理。
+
+`attach` 是本地文件上传入口：`--file` 指普通本地文件，`--owner-type` 为 `issue`、`document` 或 `context`，`--owner-id` 对任务接受 UUID 或显示编号，对文档/资料接受实体 UUID。文件由同一 Store 校验后复制到附件哈希存储，最多50MB；不接受目录、符号链接或不存在的路径。上传前应确认归属和文件内容，上传后用 `get_issue`、`entity` 或 `get_context` 回读附件索引。MCP 当前不提供任意本机文件上传。
 
 环境：`LOCALFLOW_HOME` 指源码根目录（默认 ~/workspace/localflow）；`LOCALFLOW_NODE` 指 Node 可执行文件；`LOCALFLOW_DATA_DIR` 指已有工作区。新建用户明确指定的空工作区时可加全局参数 `--allow-new-workspace`。不要把测试数据写入默认工作区。
 

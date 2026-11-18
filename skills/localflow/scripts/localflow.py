@@ -52,6 +52,10 @@ def main():
     call = commands.add_parser("call", help="调用 Store JSON 操作")
     call.add_argument("operation", choices=sorted(OPERATIONS))
     call.add_argument("--input", help="JSON 对象文件；- 表示 stdin")
+    attach = commands.add_parser("attach", help="从本地文件添加附件，不需要打开 App")
+    attach.add_argument("--file", required=True, help="本地文件路径")
+    attach.add_argument("--owner-type", required=True, choices=("issue", "document", "context"))
+    attach.add_argument("--owner-id", required=True, help="任务 UUID/编号，或文档/资料 UUID")
     args = parser.parse_args()
 
     root = Path(os.environ.get("LOCALFLOW_HOME", str(Path.home() / "workspace/localflow"))).expanduser().resolve()
@@ -88,6 +92,16 @@ def main():
             if not isinstance(payload, dict):
                 raise RequestError("载荷必须是 JSON 对象")
         return request(args.operation, payload)
+
+    if args.command == "attach":
+        source = Path(args.file).expanduser().resolve()
+        if not source.is_file() or source.is_symlink():
+            raise RequestError("附件路径必须是存在的普通文件；不接受目录或符号链接")
+        return request("add_attachment", {
+            "source": str(source),
+            "owner_type": args.owner_type,
+            "owner_id": args.owner_id,
+        })
 
     if args.command == "checkpoint":
         source = sys.stdin.read() if args.input == "-" else Path(args.input).expanduser().read_text(encoding="utf-8")

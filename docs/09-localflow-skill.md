@@ -40,9 +40,9 @@ $localflow 把当前聊天已经完成的成果和下一步记录到本地 LFH-5
 
 - `skills/localflow/SKILL.md`：用途、上下文读取、执行与回写、权限和数据源边界。
 - `skills/localflow/agents/openai.yaml`：显示名、简述和默认调用提示。
-- `skills/localflow/scripts/localflow.py`：projects / context / entity / call，环境覆盖与 JSON 参数文件。
+- `skills/localflow/scripts/localflow.py`：projects / context / entity / call / attach，环境覆盖与 JSON 参数文件；`attach` 可在不打开 App 的情况下上传本地普通文件到任务、项目文档或工作资料。
 - `skills/localflow/references/operations.md`：常用操作载荷和字段语义，仅按需读取。
 
-没有修改 App 源码或数据库结构，不需要重新打包应用。技能文件会被 Codex 扫描；如果当前客户端选择器尚未刷新，可重启客户端。
+附件上传入口复用 CLI 的 Store 和附件校验，不修改数据库结构；因此不需要重新打包应用。技能文件会被 Codex 扫描；如果当前客户端选择器尚未刷新，可重启客户端。
 
 参考：[OpenAI Docs：Build skills](https://learn.chatgpt.com/docs/build-skills)（发现、符号链接与调用方式）；本次以实际 Codex 发现结果核对安装位置。

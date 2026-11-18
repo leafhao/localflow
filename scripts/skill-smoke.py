@@ -38,6 +38,17 @@ class SkillSmoke(unittest.TestCase):
     def task(self, title, **fields):
         return self.call("create_issue", {"project_id": self.project["id"], "title": title, **fields})
 
+    def test_attach_uploads_local_file_without_app(self):
+        task = self.task("带附件")
+        source = Path(self.temporary.name) / "结果 文档.txt"
+        source.write_text("附件内容", encoding="utf-8")
+        attachment = self.invoke(["attach", "--file", str(source), "--owner-type", "issue", "--owner-id", task["key"]])
+        self.assertEqual(attachment["kind"], "attachment")
+        self.assertEqual(attachment["data"]["name"], "结果 文档.txt")
+        self.assertEqual(attachment["data"]["owner_id"], task["id"])
+        issue = self.invoke(["context", task["key"]])
+        self.assertEqual(issue["entities"][0]["data"]["sha256"], attachment["data"]["sha256"])
+
     def test_wrong_workspace_read_does_not_create_database(self):
         wrong = Path(self.temporary.name) / "typo"
         self.env["LOCALFLOW_DATA_DIR"] = str(wrong)
