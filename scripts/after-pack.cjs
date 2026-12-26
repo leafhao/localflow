@@ -3,6 +3,8 @@ const { join } = require("node:path");
 
 module.exports = async (context) => {
   if (context.electronPlatformName !== "darwin") return;
+  // Only sign the final merged app. Per-architecture signatures differ.
+  if (/-(x64|arm64)-temp$/.test(context.appOutDir)) return;
   const app = join(
     context.appOutDir,
     `${context.packager.appInfo.productFilename}.app`,

@@ -20,7 +20,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
 const dmg = resolve(
   process.argv[2] ||
-    join(root, "release", `LocalFlow-${pkg.version}-arm64.dmg`),
+    join(root, "release", `LocalFlow-${pkg.version}-universal.dmg`),
 );
 const dir = mkdtempSync(join(tmpdir(), "localflow-dmg-"));
 const mount = join(dir, "volume"),
@@ -60,7 +60,23 @@ try {
     "-archs",
     join(app, "Contents", "MacOS", "LocalFlow"),
   ]).trim();
-  assert.equal(architecture, "arm64");
+  assert.deepEqual(architecture.split(/\s+/).sort(), ["arm64", "x86_64"]);
+  const minimumMacOS = value("LSMinimumSystemVersion");
+  const frameworks = join(app, "Contents", "Frameworks");
+  const binaries = [
+    join(frameworks, "Electron Framework.framework", "Electron Framework"),
+    ...["", " (GPU)", " (Renderer)", " (Plugin)"].map((suffix) => {
+      const name = "LocalFlow Helper" + suffix;
+      return join(frameworks, name + ".app", "Contents", "MacOS", name);
+    }),
+  ];
+  for (const binary of binaries)
+    assert.deepEqual(
+      run("/usr/bin/lipo", ["-archs", binary]).trim().split(/\s+/).sort(),
+      ["arm64", "x86_64"],
+      binary,
+    );
+  checks.push("主程序、Electron 框架与 Helpers 均包含 arm64 和 x86_64");
   mkdirSync(dirname(installed));
   run("/usr/bin/ditto", [app, installed]);
   run("/usr/bin/codesign", ["--verify", "--deep", "--strict", installed]);
@@ -69,6 +85,7 @@ try {
   checks.push("复制到隔离安装目录并卸载安装盘，签名保持有效");
   const env = {
     ...process.env,
+    LOCALFLOW_SMOKE_OUTPUT: dir,
     LOCALFLOW_APP_EXECUTABLE: join(installed, "Contents", "MacOS", "LocalFlow"),
   };
   delete env.ELECTRON_RUN_AS_NODE;
@@ -90,15 +107,16 @@ try {
     bytes: statSync(dmg).size,
     sha256,
     architecture,
+    minimumMacOS,
     checks,
     smoke,
     signature: "local ad-hoc; deep/strict verified",
     notarized: false,
     workspace: "all writes isolated in temporary directories",
   };
-  mkdirSync(join(root, "docs", "verification"), { recursive: true });
+
   writeFileSync(
-    join(root, "docs", "verification", "dmg-report.json"),
+    dmg + ".report.json",
     JSON.stringify(report, null, 2) + "\n",
   );
   writeFileSync(dmg + ".sha256", `${sha256}  ${basename(dmg)}\n`);

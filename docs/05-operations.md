@@ -2,7 +2,7 @@
 
 ## 打开与升级
 
-退出旧 LocalFlow（应用菜单 → 退出，关闭窗口不等于退出），双击 release/mac-arm64/LocalFlow.app。当前侧栏版本为 v0.7.3。已复制到其他位置的旧 App 需手动替换。工作区数据不放在源码里，更换 App 不删除数据。
+退出旧 LocalFlow（应用菜单 → 退出，关闭窗口不等于退出），打开[通用 DMG](https://github.com/leafhao/localflow/releases/latest)，将 App 拖到 Applications 后启动。当前侧栏版本为 v0.7.3。已复制到其他位置的旧 App 需手动替换。工作区数据不放在源码里，更换 App 不删除数据。
 
 默认 `~/Library/Application Support/LocalFlow/localflow.sqlite`，附件在 assets，界面草稿在 desktop-profile。首次升级旧库会先保存 migrations/before-v2-*.sqlite。不要用旧版 App 打开升级后的库；需要回退时使用独立目录和升级前快照。`LOCALFLOW_DATA_DIR` 可指定独立目录，桌面与 CLI/MCP 必须保持一致。不要把活动数据库放同步盘或网络共享盘。
 
@@ -99,7 +99,7 @@ MCP 是可独立启动的 stdio 服务。将 Node 和仓库路径替换为本机
 
 ## 交付边界
 
-面向个人 macOS Apple Silicon；本轮没有 Git/PR、在线账户、多人权限/实时协作、跨设备同步、移动端、Linear 双向同步、后台自动执行 AI 或联网自动更新。未提供数据库加密、复杂资源平衡和大规模容量保证。交付构建的签名、系统通知实测与其他限制见 04-progress.md；功能通过测试不代表用户已经验收。
+面向个人 Mac（Apple 芯片和 Intel）；本轮没有 Git/PR、在线账户、多人权限/实时协作、跨设备同步、移动端、Linear 双向同步、后台自动执行 AI 或联网自动更新。未提供数据库加密、复杂资源平衡和大规模容量保证。交付构建的签名、系统通知实测与其他限制见 04-progress.md；功能通过测试不代表用户已经验收。
 
 
 ## 工作上下文与 Agent 启动

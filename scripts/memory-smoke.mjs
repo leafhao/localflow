@@ -230,8 +230,9 @@ try {
       () => document.documentElement.scrollWidth <= window.innerWidth,
     ),
   );
-  mkdirSync(join(root, "docs/images"), { recursive: true });
-  await page.screenshot({ path: join(root, "docs/images/v5-memory.png") });
+  const output = process.env.LOCALFLOW_SMOKE_OUTPUT || root;
+  mkdirSync(join(output, "docs/images"), { recursive: true });
+  await page.screenshot({ path: join(output, "docs/images/v5-memory.png") });
   checks.push("最小窗口无横向溢出");
   assert.deepEqual(errors, []);
   assert.deepEqual(requests, []);
@@ -244,10 +245,10 @@ try {
     errors,
     requests,
   };
-  mkdirSync(join(root, "docs/verification"), { recursive: true });
+  mkdirSync(join(output, "docs/verification"), { recursive: true });
   writeFileSync(
     join(
-      root,
+      output,
       `docs/verification/memory-${packaged ? "packaged" : "desktop"}-report.json`,
     ),
     JSON.stringify(report, null, 2),

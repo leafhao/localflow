@@ -20,7 +20,7 @@
     "test:offline": "node scripts/offline-smoke.mjs",
     "test:context": "node scripts/context-smoke.mjs",
     "test:memory": "node scripts/memory-smoke.mjs",
-    "package:dmg": "npm run icons && npm run build && electron-builder --mac dmg --arm64",
+    "package:dmg": "npm run icons && npm run build && electron-builder --mac dmg --universal --publish never",
     "verify:dmg": "node scripts/verify-dmg.mjs",
     "icons": "node scripts/generate-icon.mjs"
   },

@@ -1,6 +1,6 @@
 # LocalFlow
 
-个人离线项目管理桌面应用，面向日常项目推进与 Agent 接续工作。当前版本 **0.7.3**，支持 macOS Apple Silicon。
+个人离线项目管理桌面应用，面向日常项目推进与 Agent 接续工作。当前版本 **0.7.3**，支持 macOS 13 及以上版本的 Apple 芯片和 Intel Mac。
 
 项目、任务、文档和记忆保存在本机。桌面界面、CLI 与 MCP 共用同一个业务核心，App 完全退出后 Agent 仍可读写进度。无需在线账户，不默认启用云端、遥测或联网更新；外部 AI 模型是否联网由客户端决定。
 
@@ -21,7 +21,9 @@
 
 ## DMG 安装包
 
-此前 0.7.0 的 DMG 快照为 `release/LocalFlow-0.7.0-arm64.dmg`（不含后续项目文档优化和 0.7.1 钥匙串修复）；当前 0.7.3 使用目录版 App，重新生成安装盘可运行 `npm run package:dmg`。旧快照的安装方式：先退出旧 App，再双击 DMG，将 LocalFlow 拖到“Applications / 应用程序”，从应用程序目录启动，最后推出安装盘。已有数据仍保留在原应用数据目录；DMG 不包含个人数据库、附件或项目快照。
+[下载最新通用安装包](https://github.com/leafhao/localflow/releases/latest) · [查看历史版本](https://github.com/leafhao/localflow/releases)
+
+在 Assets 中选择 `LocalFlow-…-universal.dmg`，两种芯片共用一个安装包。完全退出旧版后，打开 DMG，将 LocalFlow 拖到 Applications，再从应用程序目录启动。桌面版无需 Node.js，更新时保留本机数据。每次推送到 `main` 后，GitHub Actions 自动构建，验证通过后发布安装包和 SHA-256 校验文件。
 
 0.7.3 在每个项目内提供“任务 / 文档”切换及文档数量，文档阅读、新建和编辑保持项目上下文；侧栏“项目文档”用于跨项目查找。
 
@@ -31,11 +33,11 @@
 
 0.7.0 增加工作资料库的分类、标签、类型与收藏，以及带原文件名的附件预览、打开、另存为和拖放。设计和使用细节见[资料库与附件方案](docs/18-knowledge-and-attachments.md)。
 
-安装盘便于分发和安装。当前 App 仍使用本地 ad-hoc 签名，尚未经过 Apple 公证；从互联网下载到其他 Mac 的系统放行体验尚未验证。仓库暂未提供 GitHub Release 二进制下载。构建与验证方法见 [DMG 交付说明](docs/14-dmg-distribution.md)。
+安装盘便于分发和安装。当前 App 仍使用本地 ad-hoc 签名，尚未经过 Apple 公证；从互联网下载到其他 Mac 的系统放行体验尚未验证。首次打开时 macOS 可能会阻止运行。构建与验证方法见 [DMG 交付说明](docs/14-dmg-distribution.md)。
 
 ## 从源码构建
 
-需要 macOS Apple Silicon、Node.js **>=22.16** 与 npm；Skill 备用入口另需 Python 3（仅标准库）。首次安装依赖需要联网。当前已验证的打包运行时为 Electron 45 / Node 24.22 / SQLite 3.53.4。
+需要 macOS、Node.js **>=22.16** 与 npm；Skill 备用入口另需 Python 3（仅标准库）。首次安装依赖需要联网。当前已验证的打包运行时为 Electron 45 / Node 24.22 / SQLite 3.53.4。
 
 ```sh
 mkdir -p ~/workspace
@@ -46,10 +48,10 @@ npm ci
 npm run build
 npm test
 npm run package:dmg
-open release/LocalFlow-0.7.0-arm64.dmg
+npm run verify:dmg
 ```
 
-私有仓库需要先配置 GitHub 访问权限。开发模式用 `npm start`。构建后的 `release/` 不纳入 Git；打包会完整执行本地 ad-hoc 签名校验，目前没有 Apple 公证。更换 App 前先退出旧进程，已有工作区数据仍保留在应用数据目录。
+开发模式用 `npm start`。构建后的 `release/` 不纳入 Git；打包会完整执行本地 ad-hoc 签名校验，目前没有 Apple 公证。更换 App 前先退出旧进程，已有工作区数据仍保留在应用数据目录。
 
 ## 使用与 Agent 接入
 

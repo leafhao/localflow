@@ -1,20 +1,22 @@
-# 快速使用（0.7.0）
+# 快速使用
 
 本文面向首次从仓库安装或换机器使用。旧版本实施过程与迁移记录统一从 [文档索引](README.md) 查阅。
 
-## 1. 构建与打开
+## 1. 安装与打开
 
-当前支持 macOS Apple Silicon。安装 Node >=22.16 与 npm，克隆仓库后运行：
+从 [GitHub Releases](https://github.com/leafhao/localflow/releases/latest) 下载通用 DMG。macOS 13 及以上版本的 Apple 芯片和 Intel Mac 使用同一安装包。
+
+从源码构建需要 Node >=22.16 与 npm。克隆仓库后运行以下命令。
 
 ```sh
 npm ci
 npm run build
 npm test
 npm run package:dmg
-open release/LocalFlow-0.7.0-arm64.dmg
+npm run verify:dmg
 ```
 
-首次安装依赖需要联网；构建后的 App 本地运行不需要 Node 或服务器。Agent 的 CLI/MCP 接入仍需要本机 Node，Skill 备用入口另需 Python 3。应用包使用本地 ad-hoc 签名，未做 Apple 公证；本机可生成 DMG，仓库暂未提供 Release 下载或自动更新。退出旧 App 后打开 DMG，把 LocalFlow 拖入 Applications，再从应用程序目录启动并推出安装盘；数据目录保持独立。直接生成目录版仍可用 `npm run package`。详见 [DMG 交付说明](14-dmg-distribution.md)。
+首次安装依赖需要联网；构建后的 App 本地运行不需要 Node 或服务器。Agent 的 CLI/MCP 接入仍需要本机 Node，Skill 备用入口另需 Python 3。应用包使用本地 ad-hoc 签名，未做 Apple 公证；下载版首次打开可能受系统限制。App 不自动更新。退出旧 App 后打开 DMG，把 LocalFlow 拖入 Applications，再从应用程序目录启动并推出安装盘；数据目录保持独立。直接生成目录版仍可用 `npm run package`。详见 [DMG 交付说明](14-dmg-distribution.md)。
 
 ## 2. 建立项目与查看进度
 

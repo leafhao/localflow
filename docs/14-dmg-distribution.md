@@ -1,48 +1,41 @@
-# DMG 交付（0.5.4）
+# macOS 通用安装包
 
-## 用户安装
+## 安装
 
-当前交付本机 Apple Silicon 安装盘：`release/LocalFlow-0.5.4-arm64.dmg`。
+从 [GitHub 最新发布页](https://github.com/leafhao/localflow/releases/latest) 下载文件名以 `-universal.dmg` 结尾的安装盘。Apple 芯片和 Intel Mac 共用一个文件，最低系统版本为 macOS 13。
 
-1. 从应用菜单完全退出旧 LocalFlow，关闭窗口不等于退出。
-2. 双击 DMG，将 LocalFlow 拖到右侧 **Applications / 应用程序**。
-3. 从应用程序目录启动 LocalFlow，随后推出安装盘。不要长期从挂载盘或源码构建目录运行。
+1. 完全退出旧版 LocalFlow。
+2. 打开 DMG，将 LocalFlow 拖到 Applications。
+3. 从应用程序目录启动并推出安装盘。
 
-更新 App 不替换用户数据；默认仍使用 `~/Library/Application Support/LocalFlow`。DMG 不带个人项目数据库、附件、备份、原始迁移快照或客户端凭据。CLI/MCP/Skill 当前仍通过源码构建入口运行，安装 DMG 不会自动安装 Node、注册 Skill 或改写 Agent 配置；已有接入继续使用相同数据目录。
+桌面应用无需安装 Node.js。已有数据保留在 `~/Library/Application Support/LocalFlow`，安装包不含用户数据库、附件或备份配置。CLI、MCP 和 Skill 的源码接入另见[使用手册](05-operations.md)。
 
-## 形式与签名边界
+应用使用本地 ad-hoc 签名，尚无 Developer ID 签名和 Apple 公证。macOS 可能阻止首次打开。请核对下载来源及校验值，再按系统提示决定是否打开。App 不会自动更新。
 
-DMG 提供统一安装盘、应用图标和 Applications 拖放入口，方便安装和分发。内部仍是同一份 `.app`，项目功能和数据位置不因安装盘格式改变。
+## 自动发布
 
-App 保留完整本地 ad-hoc 签名，afterPack 会验证 deep/strict，DMG 打包没有自动选用个人开发证书，也不修改 Gatekeeper 或通知授权。尚未使用 Developer ID 签名并经 Apple 公证；不能仅凭本机可运行就宣称从互联网分发到其他 Mac 时无需系统检查。当前未验证带下载隔离标记的其他机器首次打开体验，也未为此关闭或绕过安全设置。
+每次推送到 `main` 都会触发 [Publish macOS DMG](https://github.com/leafhao/localflow/actions/workflows/release-dmg.yml)。工作流使用 macOS、Node 24 和锁定的公共 npm 依赖构建通用包，执行核心测试及安装盘验证。全部通过才将 DMG 和同名 `.sha256` 上传至对应提交的 Release。分支开发与 PR 不发布。
 
-目前生成本地 DMG，不自动上传 GitHub Releases，不启用自动更新；源码和文档继续托管到私有 GitHub 仓库。将来面向其他用户分发，需要单独完成适用的签名、公证和下载首次安装验证。
+版本首次发布使用 `v版本号` 标签，同一版本后续提交追加短提交号，保留之前的安装包。只有仍为 main 最新提交的构建才申请标为 Latest。失败后可在 Actions 重跑，也可在 main 手动触发。已发布的版本不会被重跑覆盖。
 
-## 可重复构建与验证
+## 本机构建与验证
 
 ```sh
 npm ci
 npm run package:dmg
+npm test
 npm run verify:dmg
 ```
 
-`package:dmg` 执行 TypeScript 与生产构建，再通过 electron-builder 生成 arm64 DMG；`npm run package` 仍只生成目录版。版本号来自 package.json，安装盘文件名带版本和架构；不生成自动更新元数据。首次构建可能下载依赖和打包工具，产物运行不需要这些下载。
+安装盘位于 `release/LocalFlow-版本号-universal.dmg`。本地打包命令只生成文件，发布由工作流单独执行。验证脚本只读挂载安装盘，核对拖放入口、版本、主程序、Electron 框架和辅助进程的双架构及签名，再复制到隔离目录，卸载后运行离线界面与持久化检查。报告和 SHA-256 文件生成在 DMG 旁。需要指定文件时使用 `npm run verify:dmg -- /绝对路径/安装盘.dmg`。
 
-`verify:dmg` 默认检查当前版本安装盘，也可指定路径：
+下载后，把安装盘和对应校验文件放到同一目录，进入该目录执行以下命令，将版本号替换成实际版本。
 
 ```sh
-npm run verify:dmg -- /绝对路径/LocalFlow-0.5.4-arm64.dmg
+shasum -a 256 -c LocalFlow-0.7.3-universal.dmg.sha256
 ```
 
-验证顺序：DMG 内部校验 → 只读挂载到独立临时目录 → 核对 App / Applications 链接、bundle ID、版本和 arm64 → 完整签名验证 → 复制 App 到隔离安装目录 → 验证复制后签名 → 卸载磁盘映像 → 启动安装副本，执行已有记忆界面和持久化流程。所有业务写入独立临时数据目录，不写正式工作区。
-
-验证输出：
-
-- `docs/verification/dmg-report.json`：版本、体积、SHA-256、架构、签名、安装与运行流程证据。
-- `release/LocalFlow-0.5.4-arm64.dmg.sha256`：可供传输后核对的哈希。
-
-磁盘映像与校验文件不进源码 Git。签名、安装副本测试与用户验收分别记录；本轮不将打包成功等同于跨机器分发已验证。
-
+以下为历史单架构版本的验证记录。
 
 ## 0.5.0 初次结果
 
